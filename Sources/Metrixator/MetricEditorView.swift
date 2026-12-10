@@ -7,7 +7,10 @@ struct MetricEditorView: View {
     @Environment(MetricStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let metricID: UUID?
+    /// Tableau personnalisé coché d'office pour un nouveau résultat.
+    var initialDashboardID: UUID?
 
+    @State private var selectedDashboards: Set<UUID> = []
     @State private var draft = Metric(name: "")
     @State private var loaded = false
     @State private var saveError: String?
@@ -102,7 +105,23 @@ struct MetricEditorView: View {
                     }
                     .padding(.vertical, 4)
                 }
-                Toggle(tr("Afficher sur le tableau de synthèse", "Show on the dashboard"), isOn: $draft.showOnDashboard)
+            }
+
+            Section(tr("Tableaux", "Dashboards")) {
+                Toggle(tr("Tableau de synthèse", "Dashboard"), isOn: $draft.showOnDashboard)
+                ForEach(store.dashboards) { dashboard in
+                    Toggle(dashboard.name, isOn: Binding(
+                        get: { selectedDashboards.contains(dashboard.id) },
+                        set: { isOn in
+                            if isOn { selectedDashboards.insert(dashboard.id) } else { selectedDashboards.remove(dashboard.id) }
+                        }))
+                }
+                if store.dashboards.isEmpty {
+                    Text(tr("Créez des tableaux personnalisés depuis la barre latérale pour y ranger vos résultats.",
+                            "Create custom dashboards from the sidebar to organise your results."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .formStyle(.grouped)
@@ -152,7 +171,9 @@ struct MetricEditorView: View {
         loaded = true
         if let metricID, let existing = store.metric(metricID) {
             draft = existing
+            selectedDashboards = Set(store.dashboards(containing: existing.id).map(\.id))
         } else {
+            if let initialDashboardID { selectedDashboards = [initialDashboardID] }
             let used = Set(store.metrics.map(\.color))
             draft = Metric(name: "", kind: .units, display: .line,
                            color: MetricColor.allCases.first { !used.contains($0) } ?? MetricColor.allCases[store.metrics.count % MetricColor.allCases.count])
@@ -166,6 +187,9 @@ struct MetricEditorView: View {
                 try store.addMetric(draft)
             } else {
                 try store.updateMetric(draft)
+            }
+            for dashboard in store.dashboards {
+                store.setMetric(draft.id, inDashboard: dashboard.id, included: selectedDashboards.contains(dashboard.id))
             }
             dismiss()
         } catch let error as MetrixError {

@@ -10,6 +10,9 @@ public enum MetrixError: Error, Equatable, LocalizedError, Sendable {
     case incompleteWeek
     case metricNotFound
     case entryNotFound
+    case emptyDashboardName
+    case duplicateDashboardName(String)
+    case dashboardNotFound
 
     public var errorDescription: String? { message }
 
@@ -33,6 +36,12 @@ public enum MetrixError: Error, Equatable, LocalizedError, Sendable {
             return L10n.tr("Résultat introuvable.", "Result not found.")
         case .entryNotFound:
             return L10n.tr("Valeur introuvable.", "Value not found.")
+        case .emptyDashboardName:
+            return L10n.tr("Donnez un nom au tableau.", "Give the dashboard a name.")
+        case .duplicateDashboardName(let name):
+            return L10n.tr("Un tableau nommé « \(name) » existe déjà.", "A dashboard named “\(name)” already exists.")
+        case .dashboardNotFound:
+            return L10n.tr("Tableau introuvable.", "Dashboard not found.")
         }
     }
 }
@@ -82,6 +91,17 @@ public enum Validator {
         if normalized.isEmpty { return .emptyName }
         if metrics.contains(where: { $0.id != id && $0.normalizedName == normalized }) {
             return .duplicateName(name.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        return nil
+    }
+
+    /// Nom d'un tableau personnalisé : non vide, différent des autres tableaux et du tableau de synthèse.
+    public static func validateDashboardName(_ name: String, among dashboards: [Dashboard], excluding id: UUID? = nil) -> MetrixError? {
+        let normalized = Metric.normalize(name)
+        if normalized.isEmpty { return .emptyDashboardName }
+        let reserved = [Metric.normalize("Tableau de synthèse"), Metric.normalize("Dashboard")]
+        if reserved.contains(normalized) || dashboards.contains(where: { $0.id != id && $0.normalizedName == normalized }) {
+            return .duplicateDashboardName(name.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         return nil
     }

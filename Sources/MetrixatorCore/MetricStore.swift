@@ -18,6 +18,7 @@ public final class MetricStore {
     private static let undoLimit = 30
 
     public var metrics: [Metric] { data.metrics }
+    public var dashboards: [Dashboard] { data.dashboards }
     public var settings: AppSettings { data.settings }
     public var calendar: FiscalCalendar { data.settings.calendar }
     public var today: Day { todayProvider() }
@@ -47,6 +48,7 @@ public final class MetricStore {
                 let raw = try Data(contentsOf: fileURL)
                 var decoded = try JSONDecoder().decode(AppData.self, from: raw)
                 decoded.metrics = decoded.metrics.map { MetricStore.realigned($0, to: decoded.settings.calendar) }
+                decoded.dashboards = MetricStore.cleaned(decoded.dashboards, metrics: decoded.metrics)
                 data = decoded
             } catch {
                 let backup = fileURL.deletingLastPathComponent()
@@ -138,17 +140,105 @@ public final class MetricStore {
         guard let i = data.metrics.firstIndex(where: { $0.id == id }) else { return }
         var d = data
         let removed = d.metrics.remove(at: i)
+        for k in d.dashboards.indices { d.dashboards[k].metricIDs.removeAll { $0 == id } }
         commit(d, undoLabel: L10n.tr("Suppression de « \(removed.name) »", "Deletion of “\(removed.name)”"))
     }
 
     /// Déplace les résultats aux positions `offsets` vers la position `destination` (sémantique de `List.onMove`).
     public func moveMetrics(fromOffsets offsets: IndexSet, toOffset destination: Int) {
         var d = data
-        let moving = offsets.sorted().map { d.metrics[$0] }
-        let before = offsets.filter { $0 < destination }.count
-        for i in offsets.sorted(by: >) { d.metrics.remove(at: i) }
-        d.metrics.insert(contentsOf: moving, at: min(destination - before, d.metrics.count))
+        d.metrics = MetricStore.moved(d.metrics, fromOffsets: offsets, toOffset: destination)
         commit(d)
+    }
+
+    // MARK: - Tableaux personnalisés
+
+    public func dashboard(_ id: UUID) -> Dashboard? { data.dashboards.first { $0.id == id } }
+
+    /// Résultats d'un tableau personnalisé, dans l'ordre du tableau.
+    public func metrics(inDashboard id: UUID) -> [Metric] {
+        guard let dashboard = dashboard(id) else { return [] }
+        return dashboard.metricIDs.compactMap { metric($0) }
+    }
+
+    /// Tableaux personnalisés qui affichent ce résultat.
+    public func dashboards(containing metricID: UUID) -> [Dashboard] {
+        data.dashboards.filter { $0.metricIDs.contains(metricID) }
+    }
+
+    @discardableResult
+    public func addDashboard(name: String, metricIDs: [UUID] = []) throws -> Dashboard {
+        if let error = Validator.validateDashboardName(name, among: data.dashboards) { throw error }
+        let dashboard = Dashboard(name: name.trimmingCharacters(in: .whitespacesAndNewlines), metricIDs: metricIDs)
+        var d = data
+        d.dashboards.append(dashboard)
+        d.dashboards = MetricStore.cleaned(d.dashboards, metrics: d.metrics)
+        commit(d)
+        return d.dashboards.last ?? dashboard
+    }
+
+    public func renameDashboard(_ id: UUID, to name: String) throws {
+        guard let i = data.dashboards.firstIndex(where: { $0.id == id }) else { throw MetrixError.dashboardNotFound }
+        if let error = Validator.validateDashboardName(name, among: data.dashboards, excluding: id) { throw error }
+        var d = data
+        d.dashboards[i].name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        commit(d)
+    }
+
+    /// Supprime un tableau (annulable). Les résultats et leurs valeurs ne sont pas touchés.
+    public func deleteDashboard(_ id: UUID) {
+        guard let i = data.dashboards.firstIndex(where: { $0.id == id }) else { return }
+        var d = data
+        let removed = d.dashboards.remove(at: i)
+        commit(d, undoLabel: L10n.tr("Suppression du tableau « \(removed.name) »", "Deletion of the “\(removed.name)” dashboard"))
+    }
+
+    public func moveDashboards(fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        var d = data
+        d.dashboards = MetricStore.moved(d.dashboards, fromOffsets: offsets, toOffset: destination)
+        commit(d)
+    }
+
+    /// Ajoute un résultat à un tableau (en dernière position) ou l'en retire.
+    public func setMetric(_ metricID: UUID, inDashboard dashboardID: UUID, included: Bool) {
+        guard let i = data.dashboards.firstIndex(where: { $0.id == dashboardID }), metric(metricID) != nil else { return }
+        let isIncluded = data.dashboards[i].metricIDs.contains(metricID)
+        guard isIncluded != included else { return }
+        var d = data
+        if included {
+            d.dashboards[i].metricIDs.append(metricID)
+        } else {
+            d.dashboards[i].metricIDs.removeAll { $0 == metricID }
+        }
+        commit(d)
+    }
+
+    /// Change l'ordre des résultats d'un tableau (sémantique de `List.onMove`).
+    public func moveMetrics(inDashboard dashboardID: UUID, fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        guard let i = data.dashboards.firstIndex(where: { $0.id == dashboardID }) else { return }
+        var d = data
+        d.dashboards[i].metricIDs = MetricStore.moved(d.dashboards[i].metricIDs, fromOffsets: offsets, toOffset: destination)
+        commit(d)
+    }
+
+    static func moved<T>(_ items: [T], fromOffsets offsets: IndexSet, toOffset destination: Int) -> [T] {
+        var result = items
+        let moving = offsets.sorted().map { result[$0] }
+        let before = offsets.filter { $0 < destination }.count
+        for i in offsets.sorted(by: >) { result.remove(at: i) }
+        result.insert(contentsOf: moving, at: min(max(destination - before, 0), result.count))
+        return result
+    }
+
+    /// Retire des tableaux les résultats qui n'existent plus et les doublons.
+    static func cleaned(_ dashboards: [Dashboard], metrics: [Metric]) -> [Dashboard] {
+        let known = Set(metrics.map(\.id))
+        return dashboards.map { dashboard in
+            var seen = Set<UUID>()
+            var copy = dashboard
+            copy.metricIDs = dashboard.metricIDs.filter { known.contains($0) && seen.insert($0).inserted }
+            return copy
+        }
     }
 
     // MARK: - Valeurs hebdomadaires

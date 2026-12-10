@@ -8,6 +8,14 @@ import SwiftUI
 struct EditorRequest: Identifiable, Hashable {
     let id = UUID()
     let metricID: UUID?
+    /// Tableau personnalisé depuis lequel le résultat est créé : il y est coché d'office.
+    var dashboardID: UUID?
+}
+
+/// Demande d'ouverture de la feuille de nom d'un tableau (`dashboardID == nil` : création).
+struct DashboardNameRequest: Identifiable, Hashable {
+    let id = UUID()
+    let dashboardID: UUID?
 }
 
 /// État de navigation de la fenêtre principale.
@@ -16,6 +24,8 @@ final class Router {
     enum Section: Hashable {
         case dashboard
         case list
+        /// Tableau personnalisé.
+        case custom(UUID)
     }
 
     var section: Section? = .dashboard
@@ -24,9 +34,21 @@ final class Router {
     /// Décalage de la semaine de référence par rapport à PWK (0 = dernière semaine terminée).
     var weekOffset = 0
     var editor: EditorRequest?
+    var dashboardName: DashboardNameRequest?
     var showWeeklyEntry = false
     /// Message de la bannière « Annuler ».
     var toast: String?
+
+    /// Tableau personnalisé affiché, s'il y en a un.
+    var currentDashboardID: UUID? {
+        if case .custom(let id) = section { return id }
+        return nil
+    }
+
+    /// Nouveau résultat, rattaché d'office au tableau personnalisé affiché.
+    func newMetric() {
+        editor = EditorRequest(metricID: nil, dashboardID: currentDashboardID)
+    }
 
     func referenceWeek(in store: MetricStore) -> FiscalWeek {
         store.calendar.week(offset: weekOffset, from: store.previousWeek)

@@ -151,6 +151,17 @@ public enum SampleData {
                                   aggregation: spec.aggregation, higherIsBetter: spec.higherIsBetter,
                                   display: spec.display, color: spec.color, entries: entries))
         }
-        return AppData(settings: AppSettings(calendar: cal), metrics: metrics)
+        // Trois tableaux personnalisés d'exemple ; un même résultat peut figurer dans plusieurs tableaux.
+        func ids(_ positions: [Int]) -> [UUID] { positions.filter { $0 <= metrics.count }.map { metrics[$0 - 1].id } }
+        let fr = L10n.current != .en
+        let dashboards = [
+            Dashboard(id: UUID(uuidString: "5A3B1E00-0000-4000-9000-000000000001")!, name: fr ? "Ventes produits" : "Product sales",
+                      metricIDs: ids([6, 7, 8, 9, 3, 12, 5])),
+            Dashboard(id: UUID(uuidString: "5A3B1E00-0000-4000-9000-000000000002")!, name: fr ? "Services et support" : "Services & support",
+                      metricIDs: ids([2, 15, 16, 18, 19, 14, 13])),
+            Dashboard(id: UUID(uuidString: "5A3B1E00-0000-4000-9000-000000000003")!, name: fr ? "Clients et équipe" : "Customers & team",
+                      metricIDs: ids([10, 11, 17, 20, 21, 5])),
+        ]
+        return AppData(settings: AppSettings(calendar: cal), metrics: metrics, dashboards: dashboards)
     }
 }

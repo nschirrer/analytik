@@ -28,6 +28,7 @@ Au premier lancement, l'app est remplie avec des **données d'exemple fictives**
 | Écran | Contenu | Actions |
 |---|---|---|
 | **Tableau de synthèse** | Une tuile par résultat (chiffre, courbe, barres, Y/Y, N vs N-1), colorée | Choisir la période (PWK, L4W, QTD, YTD, ou ⌘1…⌘4), remonter les semaines (‹ ›), cliquer sur une tuile pour le détail, clic droit pour changer le format, masquer ou supprimer |
+| **Mes tableaux** (barre latérale) | Tableaux personnalisés, par exemple un par rayon. Un résultat peut figurer dans plusieurs tableaux | « Nouveau tableau… » (⇧⌘N), bouton « Résultats du tableau » pour cocher les résultats affichés, clic droit sur une tuile › « Tableaux » pour l'affecter, clic droit sur le tableau pour le renommer ou le supprimer (annulable). Supprimer un tableau ne supprime aucun résultat |
 | **Vue détaillée** | Formulaire « Ajouter une semaine », synthèse des 4 périodes, graphique (3 formats, 13 sem. à tout l'historique), historique | Saisir, modifier ou supprimer une valeur |
 | **Nouveau résultat / Modifier** (⌘N) | Titre, description, nature (unités, montant, %, score), unité, cumul (somme ou moyenne), sens (hausse ou baisse = positif), format d'affichage, couleur | Aperçu en direct de la tuile |
 | **Résultats suivis** | Liste de tous les résultats | Modifier, supprimer, masquer, réordonner par glisser-déposer, importer ou exporter en CSV |

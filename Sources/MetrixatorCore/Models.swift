@@ -252,16 +252,45 @@ public struct AppSettings: Codable, Hashable, Sendable {
     }
 }
 
+/// Tableau personnalisé (sous-tableau) : une sélection ordonnée de résultats, par exemple
+/// un tableau par rayon ou par équipe. Un résultat peut figurer dans plusieurs tableaux.
+public struct Dashboard: Codable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    public var name: String
+    /// Résultats affichés, dans l'ordre du tableau.
+    public var metricIDs: [UUID]
+
+    public init(id: UUID = UUID(), name: String, metricIDs: [UUID] = []) {
+        self.id = id
+        self.name = name
+        self.metricIDs = metricIDs
+    }
+
+    public var normalizedName: String { Metric.normalize(name) }
+}
+
 /// Contenu du fichier de données.
 public struct AppData: Codable, Hashable, Sendable {
-    public static let currentVersion = 1
+    public static let currentVersion = 2
     public var version: Int
     public var settings: AppSettings
     public var metrics: [Metric]
+    /// Tableaux personnalisés, dans l'ordre de la barre latérale.
+    public var dashboards: [Dashboard]
 
-    public init(settings: AppSettings = AppSettings(), metrics: [Metric] = []) {
+    public init(settings: AppSettings = AppSettings(), metrics: [Metric] = [], dashboards: [Dashboard] = []) {
         version = AppData.currentVersion
         self.settings = settings
         self.metrics = metrics
+        self.dashboards = dashboards
+    }
+
+    /// Les fichiers de la version 1 n'ont pas de tableaux personnalisés : ils s'ouvrent sans rien perdre.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        settings = try c.decode(AppSettings.self, forKey: .settings)
+        metrics = try c.decode([Metric].self, forKey: .metrics)
+        dashboards = try c.decodeIfPresent([Dashboard].self, forKey: .dashboards) ?? []
+        version = AppData.currentVersion
     }
 }

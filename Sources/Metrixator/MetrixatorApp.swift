@@ -73,8 +73,10 @@ struct AppCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button(tr("Nouveau résultat…", "New result…")) { router.editor = EditorRequest(metricID: nil) }
+            Button(tr("Nouveau résultat…", "New result…")) { router.newMetric() }
                 .keyboardShortcut("n")
+            Button(tr("Nouveau tableau…", "New dashboard…")) { router.dashboardName = DashboardNameRequest(dashboardID: nil) }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
             Button(tr("Saisir la semaine…", "Enter the week…")) { router.showWeeklyEntry = true }
                 .keyboardShortcut("e")
             Divider()

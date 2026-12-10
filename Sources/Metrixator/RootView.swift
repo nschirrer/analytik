@@ -14,6 +14,25 @@ struct RootView: View {
                     .tag(Router.Section.dashboard)
                 Label(tr("Résultats suivis", "Tracked results"), systemImage: "list.bullet.rectangle")
                     .tag(Router.Section.list)
+                Section(tr("Mes tableaux", "My dashboards")) {
+                    ForEach(store.dashboards) { dashboard in
+                        Label(dashboard.name, systemImage: "rectangle.3.group")
+                            .tag(Router.Section.custom(dashboard.id))
+                            .contextMenu { DashboardMenu(dashboard: dashboard) }
+                    }
+                    .onMove { offsets, destination in
+                        store.moveDashboards(fromOffsets: offsets, toOffset: destination)
+                    }
+                    Button {
+                        router.dashboardName = DashboardNameRequest(dashboardID: nil)
+                    } label: {
+                        Label(tr("Nouveau tableau…", "New dashboard…"), systemImage: "plus")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help(tr("Créer un tableau personnalisé, par exemple un par rayon (⇧⌘N)",
+                             "Create a custom dashboard, for example one per department (⇧⌘N)"))
+                }
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 280)
         } detail: {
@@ -22,6 +41,7 @@ struct RootView: View {
                     switch router.section ?? .dashboard {
                     case .dashboard: DashboardView()
                     case .list: MetricListView()
+                    case .custom(let id): DashboardView(dashboardID: id).id(id)
                     }
                 }
                 .navigationDestination(for: UUID.self) { id in
@@ -33,7 +53,16 @@ struct RootView: View {
             router.path.removeAll()
         }
         .sheet(item: $router.editor) { request in
-            MetricEditorView(metricID: request.metricID)
+            MetricEditorView(metricID: request.metricID, initialDashboardID: request.dashboardID)
+                .environment(store)
+                .environment(router)
+        }
+        .onChange(of: store.dashboards.map(\.id)) {
+            // Le tableau affiché vient d'être supprimé (ou les données effacées) : retour au tableau de synthèse.
+            if let id = router.currentDashboardID, store.dashboard(id) == nil { router.section = .dashboard }
+        }
+        .sheet(item: $router.dashboardName) { request in
+            DashboardNameSheet(dashboardID: request.dashboardID)
                 .environment(store)
                 .environment(router)
         }

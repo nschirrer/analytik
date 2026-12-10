@@ -77,6 +77,21 @@ struct SnapshotMode {
             store.updateSettings(AppSettings(calendar: .standard, period: .pwk, language: .en))
         }
 
+        // Tableaux personnalisés.
+        L10n.apply(.fr)
+        store.updateSettings(AppSettings(calendar: .standard, period: .pwk, language: .fr))
+        await pause(0.8)
+        await shot(window, "14-tableau-personnalise") { router.section = .custom(store.dashboards[0].id) }
+        await shot(window, "15-nouveau-tableau") { router.dashboardName = DashboardNameRequest(dashboardID: nil) }
+        router.dashboardName = nil
+        await pause(0.8)
+        await shot(window, "16-tableau-personnalise-vide") {
+            if let created = try? store.addDashboard(name: "Rayon accessoires") { router.section = .custom(created.id) }
+        }
+        await shot(window, "17-resultat-et-tableaux") { router.editor = EditorRequest(metricID: store.metrics[2].id) }
+        router.editor = nil
+        await pause(0.8)
+
         // Écran vide.
         await shot(window, "13-tableau-vide") {
             L10n.apply(.fr)

@@ -128,7 +128,8 @@ struct MetricRow: View {
     }
 
     private var subtitle: String {
-        [metric.kind.label, metric.display.label, tr("\(metric.entries.count) semaine(s)", "\(metric.entries.count) week(s)")]
+        ([metric.kind.label, metric.display.label, tr("\(metric.entries.count) semaine(s)", "\(metric.entries.count) week(s)")]
+            + store.dashboards(containing: metric.id).map(\.name))
             .joined(separator: " · ")
     }
 }
