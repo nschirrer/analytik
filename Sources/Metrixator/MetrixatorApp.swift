@@ -79,6 +79,8 @@ struct AppCommands: Commands {
                 .keyboardShortcut("n")
             Button(tr("Nouveau tableau…", "New dashboard…")) { router.dashboardName = DashboardNameRequest(dashboardID: nil) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button(tr("Nouvelle vue superposée…", "New layered view…")) { router.layeredEditor = LayeredEditorRequest(viewID: nil) }
+                .keyboardShortcut("n", modifiers: [.command, .option])
             Button(tr("Saisir la semaine…", "Enter the week…")) { router.showWeeklyEntry = true }
                 .keyboardShortcut("e")
             Divider()

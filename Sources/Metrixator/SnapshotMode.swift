@@ -92,6 +92,20 @@ struct SnapshotMode {
         router.editor = nil
         await pause(0.8)
 
+        // Vues superposées.
+        await shot(window, "19-vue-superposee-courbes") { router.section = .layered(store.layeredViews[0].id) }
+        await shot(window, "20-vue-superposee-barres-courbes") { router.section = .layered(store.layeredViews[1].id) }
+        store.setPeriod(.ytd)
+        await shot(window, "21-vue-superposee-ytd-barres") {
+            var v = store.layeredViews[0]
+            v.style = .groupedBars
+            try? store.updateLayeredView(v)
+        }
+        store.setPeriod(.pwk)
+        await shot(window, "22-vue-superposee-editeur") { router.layeredEditor = LayeredEditorRequest(viewID: store.layeredViews[1].id) }
+        router.layeredEditor = nil
+        await pause(0.8)
+
         // Fichier CSV source : une valeur ajoutée au fichier est récupérée par « Actualiser ».
         let csvURL = dataURL.deletingLastPathComponent().appendingPathComponent("base.csv")
         let lastWeek = store.metrics[0].entries.last!.week

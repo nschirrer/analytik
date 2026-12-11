@@ -33,6 +33,25 @@ struct RootView: View {
                     .help(tr("Créer un tableau personnalisé, par exemple un par rayon (⇧⌘N)",
                              "Create a custom dashboard, for example one per department (⇧⌘N)"))
                 }
+                Section(tr("Mes vues superposées", "My layered views")) {
+                    ForEach(store.layeredViews) { view in
+                        Label(view.name, systemImage: "square.3.layers.3d")
+                            .tag(Router.Section.layered(view.id))
+                            .contextMenu { LayeredViewMenu(view: view) }
+                    }
+                    .onMove { offsets, destination in
+                        store.moveLayeredViews(fromOffsets: offsets, toOffset: destination)
+                    }
+                    Button {
+                        router.layeredEditor = LayeredEditorRequest(viewID: nil)
+                    } label: {
+                        Label(tr("Nouvelle vue superposée…", "New layered view…"), systemImage: "plus")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help(tr("Superposer plusieurs résultats pour suivre leur influence les uns sur les autres (⌥⌘N)",
+                             "Layer several results to follow how they influence each other (⌥⌘N)"))
+                }
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 280)
         } detail: {
@@ -42,6 +61,7 @@ struct RootView: View {
                     case .dashboard: DashboardView()
                     case .list: MetricListView()
                     case .custom(let id): DashboardView(dashboardID: id).id(id)
+                    case .layered(let id): LayeredViewScreen(viewID: id).id(id)
                     }
                 }
                 .navigationDestination(for: UUID.self) { id in
@@ -60,6 +80,14 @@ struct RootView: View {
         .onChange(of: store.dashboards.map(\.id)) {
             // Le tableau affiché vient d'être supprimé (ou les données effacées) : retour au tableau de synthèse.
             if let id = router.currentDashboardID, store.dashboard(id) == nil { router.section = .dashboard }
+        }
+        .onChange(of: store.layeredViews.map(\.id)) {
+            if let id = router.currentLayeredID, store.layeredView(id) == nil { router.section = .dashboard }
+        }
+        .sheet(item: $router.layeredEditor) { request in
+            LayeredViewEditor(viewID: request.viewID)
+                .environment(store)
+                .environment(router)
         }
         .sheet(item: $router.dashboardName) { request in
             DashboardNameSheet(dashboardID: request.dashboardID)

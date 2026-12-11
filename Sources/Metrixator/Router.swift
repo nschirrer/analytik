@@ -26,6 +26,8 @@ final class Router {
         case list
         /// Tableau personnalisé.
         case custom(UUID)
+        /// Vue superposée.
+        case layered(UUID)
     }
 
     var section: Section? = .dashboard
@@ -35,6 +37,7 @@ final class Router {
     var weekOffset = 0
     var editor: EditorRequest?
     var dashboardName: DashboardNameRequest?
+    var layeredEditor: LayeredEditorRequest?
     var showWeeklyEntry = false
     /// Message de la bannière « Annuler ».
     var toast: String?
@@ -47,6 +50,12 @@ final class Router {
     /// Tableau personnalisé affiché, s'il y en a un.
     var currentDashboardID: UUID? {
         if case .custom(let id) = section { return id }
+        return nil
+    }
+
+    /// Vue superposée affichée, s'il y en a une.
+    var currentLayeredID: UUID? {
+        if case .layered(let id) = section { return id }
         return nil
     }
 

@@ -162,6 +162,15 @@ public enum SampleData {
             Dashboard(id: UUID(uuidString: "5A3B1E00-0000-4000-9000-000000000003")!, name: fr ? "Clients et équipe" : "Customers & team",
                       metricIDs: ids([10, 11, 17, 20, 21, 5])),
         ]
-        return AppData(settings: AppSettings(calendar: cal), metrics: metrics, dashboards: dashboards)
+        // Deux vues superposées d'exemple.
+        let layered = [
+            LayeredView(id: UUID(uuidString: "5A3B1E00-0000-4000-A000-000000000001")!,
+                        name: fr ? "Trafic et ventes" : "Traffic and sales",
+                        metricIDs: ids([10, 11, 1]), style: .lines),
+            LayeredView(id: UUID(uuidString: "5A3B1E00-0000-4000-A000-000000000002")!,
+                        name: fr ? "Smartphones et accessoires" : "Smartphones and accessories",
+                        metricIDs: ids([6, 12, 3]), style: .barsAndLine),
+        ]
+        return AppData(settings: AppSettings(calendar: cal), metrics: metrics, dashboards: dashboards, layeredViews: layered)
     }
 }

@@ -14,6 +14,10 @@ public enum MetrixError: Error, Equatable, LocalizedError, Sendable {
     case duplicateDashboardName(String)
     case dashboardNotFound
     case noLinkedCSV
+    case emptyLayeredName
+    case duplicateLayeredName(String)
+    case layeredMetricCount
+    case layeredViewNotFound
     case linkedCSVMissing(String)
     case linkedCSVUnreadable(String)
 
@@ -45,6 +49,15 @@ public enum MetrixError: Error, Equatable, LocalizedError, Sendable {
             return L10n.tr("Un tableau nommé « \(name) » existe déjà.", "A dashboard named “\(name)” already exists.")
         case .dashboardNotFound:
             return L10n.tr("Tableau introuvable.", "Dashboard not found.")
+        case .emptyLayeredName:
+            return L10n.tr("Donnez un nom à la vue.", "Give the view a name.")
+        case .duplicateLayeredName(let name):
+            return L10n.tr("Une vue nommée « \(name) » existe déjà.", "A view named “\(name)” already exists.")
+        case .layeredMetricCount:
+            return L10n.tr("Choisissez de \(LayeredView.minMetrics) à \(LayeredView.maxMetrics) résultats à superposer.",
+                           "Choose \(LayeredView.minMetrics) to \(LayeredView.maxMetrics) results to layer.")
+        case .layeredViewNotFound:
+            return L10n.tr("Vue introuvable.", "View not found.")
         case .noLinkedCSV:
             return L10n.tr("Aucun fichier CSV source n'est choisi.", "No source CSV file is selected.")
         case .linkedCSVMissing(let path):
@@ -113,6 +126,23 @@ public enum Validator {
         if reserved.contains(normalized) || dashboards.contains(where: { $0.id != id && $0.normalizedName == normalized }) {
             return .duplicateDashboardName(name.trimmingCharacters(in: .whitespacesAndNewlines))
         }
+        return nil
+    }
+
+    /// Nom d'une vue superposée : non vide et unique parmi les vues.
+    public static func validateLayeredName(_ name: String, among views: [LayeredView], excluding id: UUID? = nil) -> MetrixError? {
+        let normalized = Metric.normalize(name)
+        if normalized.isEmpty { return .emptyLayeredName }
+        if views.contains(where: { $0.id != id && $0.normalizedName == normalized }) {
+            return .duplicateLayeredName(name.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        return nil
+    }
+
+    /// Vérifie une vue superposée complète (nom et nombre de résultats).
+    public static func validateLayeredView(_ view: LayeredView, among views: [LayeredView]) -> MetrixError? {
+        if let error = validateLayeredName(view.name, among: views, excluding: view.id) { return error }
+        if !(LayeredView.minMetrics...LayeredView.maxMetrics).contains(Set(view.metricIDs).count) { return .layeredMetricCount }
         return nil
     }
 }

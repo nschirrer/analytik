@@ -269,6 +269,73 @@ public struct Dashboard: Codable, Hashable, Identifiable, Sendable {
     public var normalizedName: String { Metric.normalize(name) }
 }
 
+/// Manière de superposer les résultats d'une vue superposée.
+public enum LayerStyle: String, Codable, CaseIterable, Identifiable, Sendable {
+    /// Une courbe par résultat.
+    case lines
+    /// Barres côte à côte pour chaque semaine (écart à la base 100).
+    case groupedBars
+    /// Premier résultat en barres, les autres en courbes.
+    case barsAndLine
+    /// Aires empilées.
+    case stackedAreas
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .lines: return L10n.tr("Courbes superposées", "Overlaid lines")
+        case .groupedBars: return L10n.tr("Barres groupées", "Grouped bars")
+        case .barsAndLine: return L10n.tr("Barres + courbes", "Bars + lines")
+        case .stackedAreas: return L10n.tr("Aires empilées", "Stacked areas")
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .lines: return "chart.xyaxis.line"
+        case .groupedBars: return "chart.bar.xaxis"
+        case .barsAndLine: return "chart.bar.doc.horizontal"
+        case .stackedAreas: return "square.stack.3d.up"
+        }
+    }
+
+    public var details: String {
+        switch self {
+        case .lines: return L10n.tr("Pour suivre les variations de chaque résultat semaine après semaine.",
+                                    "To follow how each result moves week after week.")
+        case .groupedBars: return L10n.tr("Une barre par résultat et par semaine, au-dessus ou en dessous de la base 100.",
+                                          "One bar per result and week, above or below the 100 baseline.")
+        case .barsAndLine: return L10n.tr("Le premier résultat en barres (ex. un volume), les autres en courbes par-dessus (ex. un taux).",
+                                          "The first result as bars (e.g. a volume), the others as lines on top (e.g. a rate).")
+        case .stackedAreas: return L10n.tr("Aires empilées : en valeurs réelles si tous les résultats ont la même unité, sinon en indices.",
+                                           "Stacked areas: in real values if all results share the same unit, otherwise as indexes.")
+        }
+    }
+}
+
+/// Vue superposée : plusieurs résultats sur un même graphique, ramenés en base 100,
+/// pour suivre leur influence les uns sur les autres (sans Y/Y ni progression).
+public struct LayeredView: Codable, Hashable, Identifiable, Sendable {
+    public static let minMetrics = 2
+    public static let maxMetrics = 6
+
+    public var id: UUID
+    public var name: String
+    /// Résultats superposés, dans l'ordre choisi (le premier = barres en mode « Barres + courbes »).
+    public var metricIDs: [UUID]
+    public var style: LayerStyle
+
+    public init(id: UUID = UUID(), name: String, metricIDs: [UUID] = [], style: LayerStyle = .lines) {
+        self.id = id
+        self.name = name
+        self.metricIDs = metricIDs
+        self.style = style
+    }
+
+    public var normalizedName: String { Metric.normalize(name) }
+}
+
 /// Fichier CSV local servant de base de données : complété chaque semaine,
 /// l'app y récupère les nouvelles valeurs à chaque actualisation.
 public struct LinkedCSV: Codable, Hashable, Sendable {
@@ -295,15 +362,18 @@ public struct AppData: Codable, Hashable, Sendable {
     public var metrics: [Metric]
     /// Tableaux personnalisés, dans l'ordre de la barre latérale.
     public var dashboards: [Dashboard]
+    /// Vues superposées, dans l'ordre de la barre latérale.
+    public var layeredViews: [LayeredView]
     /// Fichier CSV source, s'il y en a un.
     public var linkedCSV: LinkedCSV?
 
     public init(settings: AppSettings = AppSettings(), metrics: [Metric] = [], dashboards: [Dashboard] = [],
-                linkedCSV: LinkedCSV? = nil) {
+                layeredViews: [LayeredView] = [], linkedCSV: LinkedCSV? = nil) {
         version = AppData.currentVersion
         self.settings = settings
         self.metrics = metrics
         self.dashboards = dashboards
+        self.layeredViews = layeredViews
         self.linkedCSV = linkedCSV
     }
 
@@ -313,6 +383,7 @@ public struct AppData: Codable, Hashable, Sendable {
         settings = try c.decode(AppSettings.self, forKey: .settings)
         metrics = try c.decode([Metric].self, forKey: .metrics)
         dashboards = try c.decodeIfPresent([Dashboard].self, forKey: .dashboards) ?? []
+        layeredViews = try c.decodeIfPresent([LayeredView].self, forKey: .layeredViews) ?? []
         linkedCSV = try c.decodeIfPresent(LinkedCSV.self, forKey: .linkedCSV)
         version = AppData.currentVersion
     }

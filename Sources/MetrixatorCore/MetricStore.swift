@@ -20,6 +20,7 @@ public final class MetricStore {
     public var metrics: [Metric] { data.metrics }
     public var dashboards: [Dashboard] { data.dashboards }
     public var linkedCSV: LinkedCSV? { data.linkedCSV }
+    public var layeredViews: [LayeredView] { data.layeredViews }
     public var settings: AppSettings { data.settings }
     public var calendar: FiscalCalendar { data.settings.calendar }
     public var today: Day { todayProvider() }
@@ -50,6 +51,7 @@ public final class MetricStore {
                 var decoded = try JSONDecoder().decode(AppData.self, from: raw)
                 decoded.metrics = decoded.metrics.map { MetricStore.realigned($0, to: decoded.settings.calendar) }
                 decoded.dashboards = MetricStore.cleaned(decoded.dashboards, metrics: decoded.metrics)
+                decoded.layeredViews = MetricStore.cleaned(decoded.layeredViews, metrics: decoded.metrics)
                 data = decoded
             } catch {
                 let backup = fileURL.deletingLastPathComponent()
@@ -142,6 +144,8 @@ public final class MetricStore {
         var d = data
         let removed = d.metrics.remove(at: i)
         for k in d.dashboards.indices { d.dashboards[k].metricIDs.removeAll { $0 == id } }
+        // Une vue superposée peut alors n'avoir plus qu'un résultat : elle reste, à compléter.
+        for k in d.layeredViews.indices { d.layeredViews[k].metricIDs.removeAll { $0 == id } }
         commit(d, undoLabel: L10n.tr("Suppression de « \(removed.name) »", "Deletion of “\(removed.name)”"))
     }
 
@@ -323,6 +327,68 @@ public final class MetricStore {
         d.metrics = []
         d.linkedCSV = data.linkedCSV
         commit(d, undoLabel: L10n.tr("Effacement de toutes les données", "Erasing all data"))
+    }
+
+    // MARK: - Vues superposées
+
+    public func layeredView(_ id: UUID) -> LayeredView? { data.layeredViews.first { $0.id == id } }
+
+    /// Résultats d'une vue superposée, dans l'ordre de la vue.
+    public func metrics(inLayeredView id: UUID) -> [Metric] {
+        guard let view = layeredView(id) else { return [] }
+        return view.metricIDs.compactMap { metric($0) }
+    }
+
+    @discardableResult
+    public func addLayeredView(_ view: LayeredView) throws -> LayeredView {
+        var v = view
+        v.name = v.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        v.metricIDs = MetricStore.unique(v.metricIDs.filter { metric($0) != nil })
+        if let error = Validator.validateLayeredView(v, among: data.layeredViews) { throw error }
+        var d = data
+        d.layeredViews.append(v)
+        commit(d)
+        return v
+    }
+
+    /// Modifie le nom, les résultats ou le type de superposition d'une vue.
+    public func updateLayeredView(_ view: LayeredView) throws {
+        guard let i = data.layeredViews.firstIndex(where: { $0.id == view.id }) else { throw MetrixError.layeredViewNotFound }
+        var v = view
+        v.name = v.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        v.metricIDs = MetricStore.unique(v.metricIDs.filter { metric($0) != nil })
+        if let error = Validator.validateLayeredView(v, among: data.layeredViews) { throw error }
+        var d = data
+        d.layeredViews[i] = v
+        commit(d)
+    }
+
+    /// Supprime une vue (annulable). Les résultats ne sont pas touchés.
+    public func deleteLayeredView(_ id: UUID) {
+        guard let i = data.layeredViews.firstIndex(where: { $0.id == id }) else { return }
+        var d = data
+        let removed = d.layeredViews.remove(at: i)
+        commit(d, undoLabel: L10n.tr("Suppression de la vue « \(removed.name) »", "Deletion of the “\(removed.name)” view"))
+    }
+
+    public func moveLayeredViews(fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        var d = data
+        d.layeredViews = MetricStore.moved(d.layeredViews, fromOffsets: offsets, toOffset: destination)
+        commit(d)
+    }
+
+    static func unique(_ ids: [UUID]) -> [UUID] {
+        var seen = Set<UUID>()
+        return ids.filter { seen.insert($0).inserted }
+    }
+
+    static func cleaned(_ views: [LayeredView], metrics: [Metric]) -> [LayeredView] {
+        let known = Set(metrics.map(\.id))
+        return views.map { view in
+            var copy = view
+            copy.metricIDs = unique(view.metricIDs.filter(known.contains))
+            return copy
+        }
     }
 
     // MARK: - Fichier CSV source
