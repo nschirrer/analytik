@@ -68,46 +68,17 @@ struct DashboardView: View {
 }
 
 extension DashboardView {
+    /// Barre d'outils en trois groupes bien séparés : période (au centre), semaine de référence, actions.
     @ToolbarContentBuilder
     func dashboardToolbar(reference: FiscalWeek) -> some ToolbarContent {
         ToolbarItem(placement: .principal) {
-            Picker(tr("Période", "Period"), selection: Binding(get: { store.settings.period }, set: { store.setPeriod($0) })) {
-                ForEach(PeriodKind.allCases) { p in
-                    Text(p.shortLabel).tag(p)
-                }
-            }
-            .pickerStyle(.segmented)
-            .frame(width: 240)
-            .help(tr("Période affichée : PWK = semaine précédente, L4W = 4 dernières semaines, QTD = trimestre à date, YTD = exercice à date",
-                     "Displayed period: PWK = previous week, L4W = last 4 weeks, QTD = quarter to date, YTD = year to date"))
+            PeriodSwitcher()
         }
+        ToolbarItem(placement: .primaryAction) {
+            WeekNavigator(reference: reference)
+        }
+        ToolbarGroupGap()
         ToolbarItemGroup(placement: .primaryAction) {
-            HStack(spacing: 2) {
-                Button {
-                    router.weekOffset -= 1
-                } label: {
-                    Image(systemName: "chevron.left")
-                }
-                .help(tr("Semaine précédente", "Previous week"))
-                Button {
-                    router.weekOffset = 0
-                } label: {
-                    Text(L10n.weekShort(reference))
-                        .monospacedDigit()
-                        .frame(minWidth: 78)
-                }
-                .help(router.weekOffset == 0
-                      ? tr("Semaine de référence : dernière semaine terminée (\(L10n.weekLong(reference)))",
-                           "Reference week: last completed week (\(L10n.weekLong(reference)))")
-                      : tr("Revenir à la dernière semaine terminée", "Back to the last completed week"))
-                Button {
-                    router.weekOffset = min(0, router.weekOffset + 1)
-                } label: {
-                    Image(systemName: "chevron.right")
-                }
-                .disabled(router.weekOffset >= 0)
-                .help(tr("Semaine suivante", "Next week"))
-            }
             RefreshButton()
             Button {
                 router.showWeeklyEntry = true
@@ -121,7 +92,10 @@ extension DashboardView {
                 Label(tr("Nouveau résultat", "New result"), systemImage: "plus")
             }
             .help(tr("Ajouter un résultat à suivre (⌘N)", "Add a result to track (⌘N)"))
-            if let dashboardID {
+        }
+        if let dashboardID {
+            ToolbarGroupGap()
+            ToolbarItemGroup(placement: .primaryAction) {
                 Button {
                     showMembers.toggle()
                 } label: {
@@ -142,6 +116,113 @@ extension DashboardView {
                 }
             }
         }
+    }
+}
+
+/// Espace entre deux groupes de boutons de la barre d'outils.
+/// À partir de macOS 26, chaque groupe a alors sa propre capsule de verre ; avant, un simple écart.
+struct ToolbarGroupGap: ToolbarContent {
+    var body: some ToolbarContent {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+        } else {
+            ToolbarItem(placement: .primaryAction) { Color.clear.frame(width: 10, height: 1) }
+        }
+        #else
+        ToolbarItem(placement: .primaryAction) { Color.clear.frame(width: 10, height: 1) }
+        #endif
+    }
+}
+
+/// Sélecteur de période : la période choisie est mise en avant en bleu (couleur d'accentuation).
+struct PeriodSwitcher: View {
+    @Environment(MetricStore.self) private var store
+    @Namespace private var selection
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(PeriodKind.allCases) { period in
+                let selected = store.settings.period == period
+                Button {
+                    withAnimation(.snappy(duration: 0.25)) { store.setPeriod(period) }
+                } label: {
+                    Text(period.shortLabel)
+                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? Color.white : Color.primary.opacity(0.7))
+                        .frame(width: 54, height: 24)
+                        .background {
+                            if selected {
+                                Capsule()
+                                    .fill(Color.accentColor)
+                                    .matchedGeometryEffect(id: "selection", in: selection)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("\(period.label) (⌘\((PeriodKind.allCases.firstIndex(of: period) ?? 0) + 1))")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background {
+            // À partir de macOS 26, la barre d'outils dessine déjà une capsule de verre autour.
+            if #unavailable(macOS 26.0) {
+                Capsule().fill(Color.primary.opacity(0.07))
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(tr("Période", "Period"))
+    }
+}
+
+/// Semaine de référence : ‹ S10 FY27 ›. En orange quand on regarde une semaine plus ancienne que la dernière terminée.
+struct WeekNavigator: View {
+    @Environment(Router.self) private var router
+    let reference: FiscalWeek
+
+    var body: some View {
+        let isLatest = router.weekOffset == 0
+        HStack(spacing: 0) {
+            Button {
+                router.weekOffset -= 1
+            } label: {
+                Image(systemName: "chevron.left")
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .help(tr("Semaine précédente (⌥⌘←)", "Previous week (⌥⌘←)"))
+            Button {
+                router.weekOffset = 0
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: isLatest ? "calendar" : "clock.arrow.circlepath")
+                        .font(.system(size: 12))
+                    Text(L10n.weekShort(reference))
+                        .monospacedDigit()
+                        .fontWeight(.medium)
+                }
+                .foregroundStyle(isLatest ? Color.primary : Theme.warning)
+                .frame(minWidth: 96, minHeight: 26)
+                .contentShape(Rectangle())
+            }
+            .help(isLatest
+                  ? tr("Semaine de référence : dernière semaine terminée (\(L10n.weekLong(reference)))",
+                       "Reference week: last completed week (\(L10n.weekLong(reference)))")
+                  : tr("Semaine plus ancienne affichée (\(L10n.weekLong(reference))) — cliquer pour revenir à la dernière semaine terminée",
+                       "Showing an older week (\(L10n.weekLong(reference))) — click to go back to the last completed week"))
+            Button {
+                router.weekOffset = min(0, router.weekOffset + 1)
+            } label: {
+                Image(systemName: "chevron.right")
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .disabled(isLatest)
+            .help(tr("Semaine suivante (⌥⌘→)", "Next week (⌥⌘→)"))
+        }
+        .buttonStyle(.borderless)
     }
 }
 
