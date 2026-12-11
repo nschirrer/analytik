@@ -106,6 +106,19 @@ struct SnapshotMode {
         router.layeredEditor = nil
         await pause(0.8)
 
+        // Réglages : un onglet par capture.
+        for (tab, name) in [(SettingsTab.general, "23-reglages-general"), (.calendar, "24-reglages-calendrier"),
+                            (.csv, "25-reglages-source-csv"), (.data, "26-reglages-donnees")] {
+            UserDefaults.standard.set(tab.rawValue, forKey: "settingsTab")
+            let settings = NSWindow(contentViewController: NSHostingController(rootView: SettingsView().environment(store).environment(router)))
+            settings.title = tr("Réglages", "Settings")
+            settings.makeKeyAndOrderFront(nil)
+            await pause(1.2)
+            save(capture(settings), name)
+            settings.close()
+        }
+        UserDefaults.standard.removeObject(forKey: "settingsTab")
+
         // Fichier CSV source : une valeur ajoutée au fichier est récupérée par « Actualiser ».
         let csvURL = dataURL.deletingLastPathComponent().appendingPathComponent("base.csv")
         let lastWeek = store.metrics[0].entries.last!.week
