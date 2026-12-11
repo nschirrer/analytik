@@ -47,6 +47,7 @@ struct MetricListView: View {
         .navigationTitle(tr("Résultats suivis", "Tracked results"))
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
+                RefreshButton()
                 Button {
                     CSVPanels.importCSV(store: store)
                 } label: {

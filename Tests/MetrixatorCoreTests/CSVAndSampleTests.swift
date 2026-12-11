@@ -110,3 +110,128 @@ final class SampleDataTests: XCTestCase {
         XCTAssertEqual(SampleData.make(today: today), data, "génération déterministe")
     }
 }
+
+/// Fichier CSV source mis à jour chaque semaine et bouton « Actualiser ».
+final class LinkedCSVTests: XCTestCase {
+    let today = Day(2026, 11, 9) // PWK = semaine du 1er nov. 2026
+    var dir: URL!
+
+    override func setUpWithError() throws {
+        L10n.current = .fr
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("metrixator-tests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    func makeStore() -> MetricStore {
+        let d = today
+        return MetricStore(fileURL: dir.appendingPathComponent("data.json"), seedWithSampleData: false, today: { d })
+    }
+
+    func write(_ text: String, to name: String = "base.csv", encoding: String.Encoding = .utf8) throws -> URL {
+        let url = dir.appendingPathComponent(name)
+        try XCTUnwrap(text.data(using: encoding)).write(to: url)
+        return url
+    }
+
+    func testWeeklyRefreshAddsOnlyNewLines() throws {
+        let store = makeStore()
+        var csv = "resultat;semaine;valeur\nCA;2026-10-18;100\nCA;2026-10-25;110\n"
+        let url = try write(csv)
+        store.linkCSV(at: url)
+
+        let first = try store.refreshFromLinkedCSV()
+        XCTAssertEqual(first.createdMetrics, 1)
+        XCTAssertEqual(first.addedEntries, 2)
+        XCTAssertNotNil(store.linkedCSV?.lastRefresh)
+
+        // Rien de nouveau : l'actualisation ne change rien et ne signale pas les lignes déjà connues.
+        let unchanged = try store.refreshFromLinkedCSV()
+        XCTAssertFalse(unchanged.hasChanges)
+        XCTAssertTrue(unchanged.changed.isEmpty)
+        XCTAssertEqual(unchanged.refreshSummary, "Données à jour : aucune nouvelle valeur")
+
+        // La semaine suivante, une ligne est ajoutée au fichier.
+        csv += "CA;2026-11-01;125\nVisiteurs;2026-11-01;4200\n"
+        _ = try write(csv)
+        let second = try store.refreshFromLinkedCSV()
+        XCTAssertEqual(second.addedEntries, 2)
+        XCTAssertEqual(second.createdMetrics, 1)
+        XCTAssertEqual(store.metrics.first { $0.name == "CA" }?.entries.map(\.value), [100, 110, 125])
+        XCTAssertEqual(second.refreshSummary, "2 nouvelle(s) valeur(s) · 1 résultat(s) créé(s)")
+
+        // Annulable.
+        store.undo()
+        XCTAssertEqual(store.metrics.first { $0.name == "CA" }?.entries.count, 2)
+        XCTAssertNil(store.metrics.first { $0.name == "Visiteurs" })
+    }
+
+    func testChangedValuesAreReportedThenReplacedOnRequest() throws {
+        let store = makeStore()
+        let url = try write("resultat;semaine;valeur\nCA;2026-10-25;110\n")
+        store.linkCSV(at: url)
+        try store.refreshFromLinkedCSV()
+
+        _ = try write("resultat;semaine;valeur\nCA;2026-10-25;115\n")
+        let report = try store.refreshFromLinkedCSV()
+        XCTAssertEqual(report.changed, [2])
+        XCTAssertEqual(store.metrics[0].entries[0].value, 110, "jamais remplacée sans accord")
+
+        let replaced = try store.refreshFromLinkedCSV(replacingChanged: true)
+        XCTAssertEqual(replaced.replacedEntries, 1)
+        XCTAssertEqual(store.metrics[0].entries[0].value, 115)
+        store.undo()
+        XCTAssertEqual(store.metrics[0].entries[0].value, 110)
+    }
+
+    func testValueEnteredInAppIsKeptWhenFileAgrees() throws {
+        let store = makeStore()
+        let m = try store.addMetric(Metric(name: "CA"))
+        try store.addEntry(metricID: m.id, week: Day(2026, 11, 1), value: 125)
+        store.linkCSV(at: try write("resultat;semaine;valeur\nca;2026-11-03;125\n"))
+        let report = try store.refreshFromLinkedCSV()
+        XCTAssertFalse(report.hasChanges)
+        XCTAssertTrue(report.changed.isEmpty)
+    }
+
+    func testMissingFileAndNoLink() throws {
+        let store = makeStore()
+        XCTAssertThrowsError(try store.refreshFromLinkedCSV()) { XCTAssertEqual($0 as? MetrixError, .noLinkedCSV) }
+        let url = dir.appendingPathComponent("absent.csv")
+        store.linkCSV(at: url)
+        XCTAssertThrowsError(try store.refreshFromLinkedCSV()) {
+            XCTAssertEqual($0 as? MetrixError, .linkedCSVMissing(url.path))
+        }
+    }
+
+    func testExcelLatinEncodingIsRead() throws {
+        let store = makeStore()
+        // Octets tels qu'Excel les enregistre en « CSV (séparateur : point-virgule) » : é = 0xE9.
+        let url = dir.appendingPathComponent("excel.csv")
+        var bytes = Array("resultat;semaine;valeur\nCA Prestations mat".utf8)
+        bytes += [0xE9] + Array("riel;2026-11-01;1 250,5\n".utf8)
+        try Data(bytes).write(to: url)
+        store.linkCSV(at: url)
+        let report = try store.refreshFromLinkedCSV()
+        XCTAssertEqual(report.addedEntries, 1)
+        XCTAssertEqual(store.metrics.first?.name, "CA Prestations matériel")
+        XCTAssertEqual(store.metrics.first?.entries.first?.value, 1250.5)
+    }
+
+    func testLinkIsSavedAndSurvivesSampleDataAndErase() throws {
+        let store = makeStore()
+        let url = try write("resultat;semaine;valeur\n")
+        store.linkCSV(at: url)
+        store.setRefreshOnLaunch(false)
+        XCTAssertEqual(makeStore().linkedCSV, LinkedCSV(path: url.path, refreshOnLaunch: false))
+        store.loadSampleData()
+        XCTAssertEqual(store.linkedCSV?.path, url.path)
+        store.eraseAll()
+        XCTAssertEqual(store.linkedCSV?.path, url.path)
+        store.unlinkCSV()
+        XCTAssertNil(makeStore().linkedCSV)
+    }
+}

@@ -269,6 +269,24 @@ public struct Dashboard: Codable, Hashable, Identifiable, Sendable {
     public var normalizedName: String { Metric.normalize(name) }
 }
 
+/// Fichier CSV local servant de base de données : complété chaque semaine,
+/// l'app y récupère les nouvelles valeurs à chaque actualisation.
+public struct LinkedCSV: Codable, Hashable, Sendable {
+    /// Chemin complet du fichier sur ce Mac.
+    public var path: String
+    public var lastRefresh: Date?
+    /// Actualiser automatiquement à l'ouverture de l'app.
+    public var refreshOnLaunch: Bool
+
+    public init(path: String, lastRefresh: Date? = nil, refreshOnLaunch: Bool = true) {
+        self.path = path
+        self.lastRefresh = lastRefresh
+        self.refreshOnLaunch = refreshOnLaunch
+    }
+
+    public var fileName: String { (path as NSString).lastPathComponent }
+}
+
 /// Contenu du fichier de données.
 public struct AppData: Codable, Hashable, Sendable {
     public static let currentVersion = 2
@@ -277,12 +295,16 @@ public struct AppData: Codable, Hashable, Sendable {
     public var metrics: [Metric]
     /// Tableaux personnalisés, dans l'ordre de la barre latérale.
     public var dashboards: [Dashboard]
+    /// Fichier CSV source, s'il y en a un.
+    public var linkedCSV: LinkedCSV?
 
-    public init(settings: AppSettings = AppSettings(), metrics: [Metric] = [], dashboards: [Dashboard] = []) {
+    public init(settings: AppSettings = AppSettings(), metrics: [Metric] = [], dashboards: [Dashboard] = [],
+                linkedCSV: LinkedCSV? = nil) {
         version = AppData.currentVersion
         self.settings = settings
         self.metrics = metrics
         self.dashboards = dashboards
+        self.linkedCSV = linkedCSV
     }
 
     /// Les fichiers de la version 1 n'ont pas de tableaux personnalisés : ils s'ouvrent sans rien perdre.
@@ -291,6 +313,7 @@ public struct AppData: Codable, Hashable, Sendable {
         settings = try c.decode(AppSettings.self, forKey: .settings)
         metrics = try c.decode([Metric].self, forKey: .metrics)
         dashboards = try c.decodeIfPresent([Dashboard].self, forKey: .dashboards) ?? []
+        linkedCSV = try c.decodeIfPresent(LinkedCSV.self, forKey: .linkedCSV)
         version = AppData.currentVersion
     }
 }

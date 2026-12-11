@@ -79,6 +79,13 @@ struct RootView: View {
         } message: {
             Text(store.loadIssue ?? "")
         }
+        .task {
+            // Fichier CSV source : nouvelles valeurs récupérées à l'ouverture de l'app.
+            if AppEnvironment.snapshot == nil, !AppEnvironment.refreshedAtLaunch, store.linkedCSV?.refreshOnLaunch == true {
+                AppEnvironment.refreshedAtLaunch = true
+                LinkedCSVActions.refresh(store: store, router: router, interactive: false)
+            }
+        }
         .background(WindowConfigurator())
         .id(store.settings.language)
     }
@@ -90,9 +97,33 @@ struct UndoToast: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        if let message = router.toast {
+        if router.toast == nil, let notice = router.notice {
             HStack(spacing: 12) {
-                Image(systemName: "trash")
+                Image(systemName: "checkmark.circle")
+                    .foregroundStyle(.secondary)
+                Text(notice)
+                    .lineLimit(2)
+                Button {
+                    router.notice = nil
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(.regularMaterial, in: Capsule())
+            .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
+            .padding(.bottom, 24)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .task(id: notice) {
+                try? await Task.sleep(for: .seconds(6))
+                if router.notice == notice { router.notice = nil }
+            }
+        } else if let message = router.toast {
+            HStack(spacing: 12) {
+                Image(systemName: router.toastIcon)
                     .foregroundStyle(.secondary)
                 Text(message)
                     .lineLimit(1)

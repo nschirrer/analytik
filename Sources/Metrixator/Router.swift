@@ -38,6 +38,11 @@ final class Router {
     var showWeeklyEntry = false
     /// Message de la bannière « Annuler ».
     var toast: String?
+    /// Message d'information (bannière sans « Annuler »), par exemple « Données à jour ».
+    var notice: String?
+    /// Message de la dernière actualisation CSV (la bannière « Annuler » prend alors le symbole d'actualisation).
+    var refreshMessage: String?
+    var toastIcon: String { toast != nil && toast == refreshMessage ? "arrow.clockwise" : "trash" }
 
     /// Tableau personnalisé affiché, s'il y en a un.
     var currentDashboardID: UUID? {

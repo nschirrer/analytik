@@ -13,6 +13,9 @@ public enum MetrixError: Error, Equatable, LocalizedError, Sendable {
     case emptyDashboardName
     case duplicateDashboardName(String)
     case dashboardNotFound
+    case noLinkedCSV
+    case linkedCSVMissing(String)
+    case linkedCSVUnreadable(String)
 
     public var errorDescription: String? { message }
 
@@ -42,6 +45,13 @@ public enum MetrixError: Error, Equatable, LocalizedError, Sendable {
             return L10n.tr("Un tableau nommé « \(name) » existe déjà.", "A dashboard named “\(name)” already exists.")
         case .dashboardNotFound:
             return L10n.tr("Tableau introuvable.", "Dashboard not found.")
+        case .noLinkedCSV:
+            return L10n.tr("Aucun fichier CSV source n'est choisi.", "No source CSV file is selected.")
+        case .linkedCSVMissing(let path):
+            return L10n.tr("Le fichier CSV source est introuvable : \(path). A-t-il été déplacé ou renommé ? Choisissez-le à nouveau dans les réglages.",
+                           "The source CSV file can't be found: \(path). Was it moved or renamed? Choose it again in Settings.")
+        case .linkedCSVUnreadable(let path):
+            return L10n.tr("Le fichier CSV source n'a pas pu être lu : \(path).", "The source CSV file could not be read: \(path).")
         }
     }
 }

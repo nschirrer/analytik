@@ -108,6 +108,7 @@ extension DashboardView {
                 .disabled(router.weekOffset >= 0)
                 .help(tr("Semaine suivante", "Next week"))
             }
+            RefreshButton()
             Button {
                 router.showWeeklyEntry = true
             } label: {

@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 /// Réglages (⌘,) : langue, calendrier fiscal, données.
 struct SettingsView: View {
     @Environment(MetricStore.self) private var store
+    @Environment(Router.self) private var router
     @State private var confirmSample = false
     @State private var confirmErase = false
 
@@ -58,6 +59,52 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section(tr("Fichier CSV source", "Source CSV file")) {
+                if let link = store.linkedCSV {
+                    LabeledContent(tr("Fichier", "File")) {
+                        Text(link.path)
+                            .font(.caption)
+                            .textSelection(.enabled)
+                            .lineLimit(2)
+                            .truncationMode(.middle)
+                    }
+                    LabeledContent(tr("Dernière actualisation", "Last refresh")) {
+                        Text(link.lastRefresh.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("Jamais", "Never"))
+                    }
+                    Toggle(tr("Actualiser à l'ouverture de l'app", "Refresh when the app opens"), isOn: Binding(
+                        get: { link.refreshOnLaunch }, set: { store.setRefreshOnLaunch($0) }))
+                    HStack {
+                        Button(tr("Actualiser maintenant", "Refresh now")) {
+                            LinkedCSVActions.refresh(store: store, router: router, interactive: true)
+                        }
+                        Button(tr("Changer de fichier…", "Change file…")) {
+                            if LinkedCSVActions.choose(store: store) {
+                                LinkedCSVActions.refresh(store: store, router: router, interactive: true)
+                            }
+                        }
+                        Button(tr("Afficher dans le Finder", "Show in Finder")) {
+                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: link.path)])
+                        }
+                        Button(tr("Dissocier", "Unlink")) { store.unlinkCSV() }
+                    }
+                } else {
+                    HStack {
+                        Button(tr("Choisir un fichier CSV…", "Choose a CSV file…")) {
+                            if LinkedCSVActions.choose(store: store) {
+                                LinkedCSVActions.refresh(store: store, router: router, interactive: true)
+                            }
+                        }
+                        Button(tr("Créer à partir des données actuelles…", "Create from current data…")) {
+                            LinkedCSVActions.createFromCurrentData(store: store)
+                        }
+                    }
+                }
+                Text(tr("Ce fichier sert de base de données : ajoutez-y chaque semaine les nouvelles lignes (resultat ; semaine ; valeur), puis cliquez sur Actualiser (⌘R). Seules les nouvelles valeurs sont ajoutées. Une valeur déjà dans l'app n'est jamais remplacée sans votre accord. Le fichier n'est jamais modifié par l'app.",
+                        "This file acts as a database: add the new rows each week (resultat; semaine; valeur), then click Refresh (⌘R). Only new values are added. A value already in the app is never replaced without your consent. The app never modifies the file."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section(tr("Données", "Data")) {
                 LabeledContent(tr("Fichier", "File")) {
                     Text(store.fileURL?.path ?? tr("En mémoire", "In memory"))
@@ -103,6 +150,129 @@ struct SettingsView: View {
     }
 }
 
+/// Bouton « Actualiser » des barres d'outils.
+struct RefreshButton: View {
+    @Environment(MetricStore.self) private var store
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        Button {
+            LinkedCSVActions.refresh(store: store, router: router, interactive: true)
+        } label: {
+            Label(tr("Actualiser", "Refresh"), systemImage: "arrow.clockwise")
+        }
+        .help(help)
+    }
+
+    private var help: String {
+        guard let link = store.linkedCSV else {
+            return tr("Choisir le fichier CSV d'où récupérer les nouvelles valeurs chaque semaine (⌘R)",
+                      "Choose the CSV file to fetch new values from each week (⌘R)")
+        }
+        let last = link.lastRefresh.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("jamais", "never")
+        return tr("Récupérer les nouvelles valeurs de « \(link.fileName) » (⌘R) — dernière actualisation : \(last)",
+                  "Fetch new values from “\(link.fileName)” (⌘R) — last refresh: \(last)")
+    }
+}
+
+/// Fichier CSV source : choix et actualisation.
+@MainActor
+enum LinkedCSVActions {
+    /// Demande le fichier source. Renvoie vrai si un fichier a été choisi.
+    @discardableResult
+    static func choose(store: MetricStore) -> Bool {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.commaSeparatedText, .plainText]
+        panel.allowsMultipleSelection = false
+        panel.prompt = tr("Choisir", "Choose")
+        panel.message = tr("Fichier CSV mis à jour chaque semaine. Colonnes : resultat ; semaine (AAAA-MM-JJ) ; valeur ; yoy_saisi (optionnel)",
+                           "CSV file updated every week. Columns: resultat; semaine (YYYY-MM-DD); valeur; yoy_saisi (optional)")
+        guard panel.runModal() == .OK, let url = panel.url else { return false }
+        store.linkCSV(at: url)
+        return true
+    }
+
+    /// Crée le fichier source à partir des valeurs déjà dans l'app (bon format, à compléter ensuite chaque semaine).
+    static func createFromCurrentData(store: MetricStore) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.commaSeparatedText]
+        panel.nameFieldStringValue = "metrixator-donnees.csv"
+        panel.message = tr("Le fichier contiendra toutes les valeurs actuelles ; ajoutez-y ensuite les nouvelles lignes chaque semaine.",
+                           "The file will contain all current values; then add new rows to it each week.")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try ("\u{FEFF}" + store.exportCSV()).write(to: url, atomically: true, encoding: .utf8)
+            store.linkCSV(at: url)
+            try store.refreshFromLinkedCSV()
+        } catch {
+            CSVPanels.alert(tr("Création impossible", "Could not create the file"), error.localizedDescription)
+        }
+    }
+
+    /// Récupère les nouvelles valeurs du fichier source.
+    /// - Parameter interactive: vrai quand l'utilisateur a cliqué (fenêtres d'erreur et de détail) ;
+    ///   faux à l'ouverture de l'app (simple bannière, et seulement s'il y a du nouveau ou un problème).
+    static func refresh(store: MetricStore, router: Router, interactive: Bool) {
+        if store.linkedCSV == nil {
+            guard interactive, choose(store: store) else { return }
+        }
+        let report: CSV.ImportReport
+        do {
+            report = try store.refreshFromLinkedCSV()
+        } catch {
+            let message = (error as? MetrixError)?.message ?? error.localizedDescription
+            if interactive {
+                CSVPanels.alert(tr("Actualisation impossible", "Refresh failed"), message)
+            } else {
+                router.notice = message
+            }
+            return
+        }
+        if interactive, !report.changed.isEmpty || !report.errors.isEmpty {
+            showDetails(report, store: store, router: router)
+        } else if report.hasChanges {
+            announce(report, store: store, router: router)
+        } else if interactive || !report.changed.isEmpty || !report.errors.isEmpty {
+            router.notice = report.refreshSummary
+        }
+    }
+
+    private static func announce(_ report: CSV.ImportReport, store: MetricStore, router: Router) {
+        router.notice = nil
+        router.refreshMessage = report.refreshSummary
+        router.toast = report.refreshSummary
+    }
+
+    /// Fenêtre de détail : lignes en erreur, valeurs différentes, avec la possibilité de les remplacer.
+    private static func showDetails(_ report: CSV.ImportReport, store: MetricStore, router: Router) {
+        var details: [String] = []
+        if !report.changed.isEmpty {
+            details.append(tr("Valeurs différentes de celles de l'app (lignes) : ", "Values that differ from the app (lines): ")
+                           + report.changed.prefix(15).map(String.init).joined(separator: ", ")
+                           + (report.changed.count > 15 ? "…" : ""))
+        }
+        details += report.errors.prefix(8).map { tr("Ligne \($0.line) : \($0.message)", "Line \($0.line): \($0.message)") }
+        let a = NSAlert()
+        a.messageText = report.refreshSummary
+        a.informativeText = details.joined(separator: "\n")
+        a.addButton(withTitle: "OK")
+        if !report.changed.isEmpty {
+            a.addButton(withTitle: tr("Remplacer par les valeurs du fichier", "Replace with the file's values"))
+        }
+        let answer = a.runModal()
+        if answer == .alertSecondButtonReturn {
+            do {
+                let replaced = try store.refreshFromLinkedCSV(replacingChanged: true)
+                announce(replaced, store: store, router: router)
+            } catch {
+                CSVPanels.alert(tr("Actualisation impossible", "Refresh failed"), error.localizedDescription)
+            }
+        } else if report.hasChanges {
+            announce(report, store: store, router: router)
+        }
+    }
+}
+
 /// Fenêtres d'import / export CSV.
 @MainActor
 enum CSVPanels {
@@ -142,7 +312,7 @@ enum CSVPanels {
         }
     }
 
-    private static func alert(_ title: String, _ message: String) {
+    static func alert(_ title: String, _ message: String) {
         let a = NSAlert()
         a.messageText = title
         a.informativeText = message

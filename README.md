@@ -59,6 +59,7 @@ Parcours du lundi : ouvrir l'app → ⌘E (ou cliquer sur une tuile) → saisir 
 
 - **Export** (⇧⌘E) : une ligne par résultat et par semaine, séparateur `;`, encodage UTF-8 pour Excel.
 - **Import** (⇧⌘I) : colonnes `resultat ; semaine (AAAA-MM-JJ, n'importe quel jour de la semaine) ; valeur`, avec en option `yoy_saisi ; nature ; unite ; agregation`. Les résultats inconnus sont créés.
+- **Fichier CSV source** (Réglages › Fichier CSV source) : un fichier CSV local sert de base de données, complété chaque semaine par de nouvelles lignes, au même format que l'import. Le bouton **Actualiser** (⌘R, barre d'outils) relit le fichier et ajoute seulement les nouvelles valeurs (semaines absentes de l'app, nouveaux résultats). L'actualisation est aussi faite à l'ouverture de l'app (désactivable). Une valeur déjà dans l'app mais différente dans le fichier est signalée, et remplacée seulement si vous cliquez sur « Remplacer par les valeurs du fichier ». L'app ne modifie jamais ce fichier. Chaque actualisation est annulable. « Créer à partir des données actuelles… » écrit un premier fichier au bon format avec tout l'historique. Encodages acceptés : UTF-8 et les CSV d'Excel (Windows ou Mac).
 
 ## Développement
 

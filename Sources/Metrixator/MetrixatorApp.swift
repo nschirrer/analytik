@@ -12,6 +12,8 @@ enum AppEnvironment {
     static var store: MetricStore!
     static var router: Router!
     static var snapshot: SnapshotMode?
+    /// Actualisation automatique depuis le fichier CSV source déjà faite pour ce lancement.
+    static var refreshedAtLaunch = false
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -80,6 +82,11 @@ struct AppCommands: Commands {
             Button(tr("Saisir la semaine…", "Enter the week…")) { router.showWeeklyEntry = true }
                 .keyboardShortcut("e")
             Divider()
+            Button(store.linkedCSV == nil ? tr("Choisir le fichier CSV source…", "Choose source CSV file…")
+                                          : tr("Actualiser les données", "Refresh data")) {
+                LinkedCSVActions.refresh(store: store, router: router, interactive: true)
+            }
+            .keyboardShortcut("r")
             Button(tr("Importer un CSV…", "Import CSV…")) { CSVPanels.importCSV(store: store) }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
             Button(tr("Exporter en CSV…", "Export CSV…")) { CSVPanels.exportCSV(store: store) }

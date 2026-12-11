@@ -92,6 +92,20 @@ struct SnapshotMode {
         router.editor = nil
         await pause(0.8)
 
+        // Fichier CSV source : une valeur ajoutée au fichier est récupérée par « Actualiser ».
+        let csvURL = dataURL.deletingLastPathComponent().appendingPathComponent("base.csv")
+        let lastWeek = store.metrics[0].entries.last!.week
+        let lastValue = store.metrics[0].entries.last!.value
+        try? store.exportCSV().write(to: csvURL, atomically: true, encoding: .utf8)
+        store.deleteEntry(metricID: store.metrics[0].id, week: lastWeek)
+        store.linkCSV(at: csvURL)
+        await shot(window, "18-actualisation-csv") {
+            router.section = .dashboard
+            LinkedCSVActions.refresh(store: store, router: router, interactive: false)
+        }
+        if store.metrics[0].entries.last?.value != lastValue { print("snapshot: ÉCHEC actualisation CSV") }
+        router.toast = nil
+
         // Écran vide.
         await shot(window, "13-tableau-vide") {
             L10n.apply(.fr)

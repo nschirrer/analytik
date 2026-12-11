@@ -19,6 +19,7 @@ public final class MetricStore {
 
     public var metrics: [Metric] { data.metrics }
     public var dashboards: [Dashboard] { data.dashboards }
+    public var linkedCSV: LinkedCSV? { data.linkedCSV }
     public var settings: AppSettings { data.settings }
     public var calendar: FiscalCalendar { data.settings.calendar }
     public var today: Day { todayProvider() }
@@ -313,13 +314,61 @@ public final class MetricStore {
     public func loadSampleData() {
         var d = SampleData.make(today: today, calendar: calendar)
         d.settings = data.settings
+        d.linkedCSV = data.linkedCSV
         commit(d, undoLabel: L10n.tr("Chargement des données d'exemple", "Loading sample data"))
     }
 
     public func eraseAll() {
         var d = AppData(settings: data.settings)
         d.metrics = []
+        d.linkedCSV = data.linkedCSV
         commit(d, undoLabel: L10n.tr("Effacement de toutes les données", "Erasing all data"))
+    }
+
+    // MARK: - Fichier CSV source
+
+    /// Choisit le fichier CSV qui sert de base de données (sans l'actualiser).
+    public func linkCSV(at url: URL) {
+        var d = data
+        d.linkedCSV = LinkedCSV(path: url.path, refreshOnLaunch: data.linkedCSV?.refreshOnLaunch ?? true)
+        commit(d)
+    }
+
+    /// Oublie le fichier source. Les valeurs déjà récupérées restent dans l'app.
+    public func unlinkCSV() {
+        var d = data
+        d.linkedCSV = nil
+        commit(d)
+    }
+
+    public func setRefreshOnLaunch(_ on: Bool) {
+        guard data.linkedCSV != nil else { return }
+        var d = data
+        d.linkedCSV?.refreshOnLaunch = on
+        commit(d)
+    }
+
+    /// Relit le fichier CSV source et ajoute les valeurs nouvelles (semaines absentes de l'app, nouveaux résultats).
+    /// Les valeurs déjà présentes mais différentes dans le fichier ne sont remplacées que si `replacingChanged` est vrai.
+    /// L'opération est annulable.
+    @discardableResult
+    public func refreshFromLinkedCSV(replacingChanged: Bool = false, now: Date = Date()) throws -> CSV.ImportReport {
+        guard let link = data.linkedCSV else { throw MetrixError.noLinkedCSV }
+        let url = URL(fileURLWithPath: link.path)
+        guard FileManager.default.fileExists(atPath: url.path) else { throw MetrixError.linkedCSVMissing(link.path) }
+        let text: String
+        do { text = try CSV.readText(url) } catch { throw MetrixError.linkedCSVUnreadable(link.path) }
+        let (newMetrics, report) = CSV.merge(text, into: data.metrics, calendar: calendar, today: today,
+                                             replacingChanged: replacingChanged)
+        var d = data
+        d.linkedCSV?.lastRefresh = now
+        if report.hasChanges {
+            d.metrics = newMetrics
+            commit(d, undoLabel: L10n.tr("Actualisation depuis « \(link.fileName) »", "Refresh from “\(link.fileName)”"))
+        } else {
+            commit(d)
+        }
+        return report
     }
 
     // MARK: - CSV

@@ -12,11 +12,16 @@ public enum CSV {
         public var createdMetrics = 0
         /// Lignes ignorées car la valeur existait déjà (doublon bloqué).
         public var duplicates: [Int] = []
+        /// Parmi les doublons : lignes dont la valeur diffère de celle de l'app (non remplacée).
+        public var changed: [Int] = []
+        /// Valeurs de l'app remplacées par celles du fichier (uniquement sur demande).
+        public var replacedEntries = 0
         /// Lignes en erreur, avec le motif.
         public var errors: [(line: Int, message: String)] = []
 
         public static func == (a: ImportReport, b: ImportReport) -> Bool {
             a.addedEntries == b.addedEntries && a.createdMetrics == b.createdMetrics && a.duplicates == b.duplicates
+                && a.changed == b.changed && a.replacedEntries == b.replacedEntries
                 && a.errors.map(\.line) == b.errors.map(\.line)
         }
 
@@ -27,6 +32,40 @@ public enum CSV {
             if !errors.isEmpty { parts.append(L10n.tr("\(errors.count) ligne(s) en erreur", "\(errors.count) line(s) with errors")) }
             return parts.joined(separator: " · ")
         }
+
+        /// Le fichier a-t-il apporté des changements ?
+        public var hasChanges: Bool { addedEntries > 0 || createdMetrics > 0 || replacedEntries > 0 }
+
+        /// Résumé d'une actualisation depuis le fichier source (les lignes déjà connues sont normales et passées sous silence).
+        public var refreshSummary: String {
+            var parts: [String] = []
+            if addedEntries > 0 { parts.append(L10n.tr("\(addedEntries) nouvelle(s) valeur(s)", "\(addedEntries) new value(s)")) }
+            if createdMetrics > 0 { parts.append(L10n.tr("\(createdMetrics) résultat(s) créé(s)", "\(createdMetrics) result(s) created")) }
+            if replacedEntries > 0 { parts.append(L10n.tr("\(replacedEntries) valeur(s) remplacée(s)", "\(replacedEntries) value(s) replaced")) }
+            if parts.isEmpty { parts.append(L10n.tr("Données à jour : aucune nouvelle valeur", "Up to date: no new values")) }
+            if !changed.isEmpty { parts.append(L10n.tr("\(changed.count) valeur(s) différente(s) dans le fichier", "\(changed.count) value(s) differ in the file")) }
+            if !errors.isEmpty { parts.append(L10n.tr("\(errors.count) ligne(s) en erreur", "\(errors.count) line(s) with errors")) }
+            return parts.joined(separator: " · ")
+        }
+    }
+
+    /// Lit un fichier texte en UTF-8, ou dans l'encodage des CSV enregistrés par Excel (Windows / Mac).
+    public static func readText(_ url: URL) throws -> String {
+        let data = try Data(contentsOf: url)
+        if let text = String(data: data, encoding: .utf8) { return text }
+        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]), let text = String(data: data, encoding: .utf16) {
+            return text
+        }
+        // Windows (é = 0xE9) ou ancien format Mac (é = 0x8E) ? Les lettres accentuées françaises tombent
+        // dans 0xC0–0xFF en Windows et surtout dans 0x80–0x9F en Mac Roman.
+        let windowsLetters = data.filter { $0 >= 0xC0 }.count
+        let macLetters = data.filter { (0x80...0x9F).contains($0) }.count
+        let encodings: [String.Encoding] = macLetters > windowsLetters ? [.macOSRoman, .windowsCP1252] : [.windowsCP1252]
+        for encoding in encodings {
+            if let text = String(data: data, encoding: encoding) { return text }
+        }
+        // Dernier recours : Latin-1 (chaque octet est un caractère), toujours décodable.
+        return String(String.UnicodeScalarView(data.map { Unicode.Scalar($0) }))
     }
 
     static let header = ["resultat", "semaine", "semaine_fiscale", "valeur", "yoy_saisi", "nature", "unite", "agregation"]
@@ -111,8 +150,10 @@ public enum CSV {
 
     // MARK: Import
 
-    /// Fusionne le CSV dans la liste de résultats. Ne modifie jamais une valeur existante.
-    public static func merge(_ text: String, into metrics: [Metric], calendar cal: FiscalCalendar, today: Day) -> ([Metric], ImportReport) {
+    /// Fusionne le CSV dans la liste de résultats. Ne modifie une valeur existante que si `replacingChanged` est vrai :
+    /// sinon les valeurs différentes sont seulement signalées (`changed`).
+    public static func merge(_ text: String, into metrics: [Metric], calendar cal: FiscalCalendar, today: Day,
+                             replacingChanged: Bool = false) -> ([Metric], ImportReport) {
         var report = ImportReport()
         var result = metrics
         let sep = detectSeparator(text)
@@ -175,8 +216,21 @@ public enum CSV {
                 }
                 manual = y
             }
-            if result[i].entry(for: week.start) != nil {
-                report.duplicates.append(line); continue
+            if let j = result[i].entries.firstIndex(where: { $0.week == week.start }) {
+                let existing = result[i].entries[j]
+                let sameValue = abs(existing.value - value) <= 1e-9 * max(1, abs(value))
+                let sameYoY = manual == nil || existing.manualYoY.map { abs($0 - manual!) <= 1e-9 } == true
+                if sameValue && sameYoY {
+                    report.duplicates.append(line)
+                } else if replacingChanged {
+                    result[i].entries[j].value = value
+                    if let manual { result[i].entries[j].manualYoY = manual }
+                    report.replacedEntries += 1
+                } else {
+                    report.duplicates.append(line)
+                    report.changed.append(line)
+                }
+                continue
             }
             result[i].entries.append(Entry(week: week.start, value: value, manualYoY: manual))
             result[i].entries.sort { $0.week < $1.week }
