@@ -65,6 +65,12 @@ struct MetrixatorApp: App {
                 .environment(store)
                 .environment(router)
         }
+
+        Window(tr("Aide de Metrixator", "Metrixator Help"), id: "help") {
+            HelpView()
+                .environment(store)
+        }
+        .defaultSize(width: 960, height: 680)
     }
 }
 
@@ -72,6 +78,13 @@ struct MetrixatorApp: App {
 struct AppCommands: Commands {
     let store: MetricStore
     let router: Router
+
+    @Environment(\.openWindow) var openWindow
+
+    private func openHelp(_ topic: HelpTopic.ID) {
+        UserDefaults.standard.set(topic.rawValue, forKey: "helpTopic")
+        openWindow(id: "help")
+    }
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -101,6 +114,15 @@ struct AppCommands: Commands {
             }
             .keyboardShortcut("z", modifiers: [.command, .option])
             .disabled(!store.canUndo)
+        }
+        CommandGroup(replacing: .help) {
+            Button(tr("Aide de Metrixator", "Metrixator Help")) { openHelp(.welcome) }
+                .keyboardShortcut("?", modifiers: .command)
+            Divider()
+            Button(tr("Premiers pas", "Getting started")) { openHelp(.welcome) }
+            Button(tr("Vues superposées", "Layered views")) { openHelp(.layeredViews) }
+            Button(tr("Fichier CSV source", "Source CSV file")) { openHelp(.linkedCSV) }
+            Button(tr("Raccourcis clavier", "Keyboard shortcuts")) { openHelp(.shortcuts) }
         }
         CommandMenu(tr("Période", "Period")) {
             Button("PWK — " + PeriodKind.pwk.label) { store.setPeriod(.pwk) }.keyboardShortcut("1")

@@ -119,6 +119,20 @@ struct SnapshotMode {
         }
         UserDefaults.standard.removeObject(forKey: "settingsTab")
 
+        // Aide : quelques sujets.
+        for (topic, name) in [(HelpTopic.ID.welcome, "27-aide-bienvenue"), (.layeredViews, "28-aide-vues-superposees"),
+                              (.shortcuts, "29-aide-raccourcis")] {
+            UserDefaults.standard.set(topic.rawValue, forKey: "helpTopic")
+            let help = NSWindow(contentViewController: NSHostingController(rootView: HelpView().environment(store)))
+            help.title = tr("Aide de Metrixator", "Metrixator Help")
+            help.setContentSize(NSSize(width: 960, height: 680))
+            help.makeKeyAndOrderFront(nil)
+            await pause(1.2)
+            save(capture(help), name)
+            help.close()
+        }
+        UserDefaults.standard.removeObject(forKey: "helpTopic")
+
         // Fichier CSV source : une valeur ajoutée au fichier est récupérée par « Actualiser ».
         let csvURL = dataURL.deletingLastPathComponent().appendingPathComponent("base.csv")
         let lastWeek = store.metrics[0].entries.last!.week

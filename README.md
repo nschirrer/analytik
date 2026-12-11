@@ -37,6 +37,8 @@ Au premier lancement, l'app est remplie avec des **données d'exemple fictives**
 
 Parcours du lundi : ouvrir l'app → ⌘E (ou cliquer sur une tuile) → saisir les chiffres de la semaine passée → le tableau et les vues détaillées se recalculent aussitôt.
 
+L'aide intégrée (menu Aide › « Aide de Metrixator », ⌘?) reprend tout cela sujet par sujet, avec une recherche.
+
 ## Règles de calcul
 
 - **Calendrier fiscal** (réglable) : par défaut, l'exercice se termine le dernier samedi de septembre et les semaines vont du dimanche au samedi. L'exercice FY27 va du 27 sept. 2026 au 25 sept. 2027. Il y a 4 trimestres de 13 semaines ; une éventuelle 53e semaine va au T4.
