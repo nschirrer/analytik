@@ -1,9 +1,10 @@
-# Metrixator
+# Metrixator 1.0
 
 App macOS (SwiftUI) pour suivre chaque semaine les résultats chiffrés venant de différentes sources, et se construire une vue de synthèse personnalisée inspirée de Numerics : chiffres, courbes, barres, progressions Y/Y, cumuls PWK / L4W / QTD / YTD.
 
 - **100 % local** : les données sont dans `~/Library/Application Support/Metrixator/metrixator.json` (fichier lisible par vous seul, droits `600`). Aucune synchronisation cloud, aucune connexion réseau.
 - **Hors connexion**, français / anglais, mode sombre selon le réglage du Mac.
+- Nouveautés et pistes pour la suite : voir [CHANGELOG.md](CHANGELOG.md).
 - Plus petite période : la **semaine** (pas de données journalières).
 
 ## Installer et lancer
