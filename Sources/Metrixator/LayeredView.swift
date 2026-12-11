@@ -253,6 +253,7 @@ struct LayeredChartCard: View {
                     }
             }
         }
+        .chartYScale(domain: yDomain(marks))
         .chartForegroundStyleScale(domain: names, range: palette)
         .chartLegend(.hidden)
         .chartXScale(domain: weekKeys)
@@ -275,6 +276,22 @@ struct LayeredChartCard: View {
             }
         }
         .chartXSelection(value: $selectedWeek)
+    }
+
+    /// Axe vertical resserré sur les données (en gardant la base 100) pour bien voir les écarts ;
+    /// part de 0 pour les aires empilées.
+    private func yDomain(_ marks: [LayerMark]) -> ClosedRange<Double> {
+        if view.style == .stackedAreas {
+            var totals: [String: Double] = [:]
+            for m in marks { totals[m.weekKey, default: 0] += m.plotted }
+            let top = totals.values.max() ?? 1
+            return 0...(top > 0 ? top * 1.08 : 1)
+        }
+        let values = marks.map(\.plotted) + [100]
+        let lo = values.min() ?? 100
+        let hi = values.max() ?? 100
+        let pad = max((hi - lo) * 0.12, 2)
+        return (lo - pad)...(hi + pad)
     }
 
     @ChartContentBuilder
@@ -332,27 +349,26 @@ struct RelationshipsCard: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(tr("Relations entre les résultats", "Relationships between results"))
                 .font(.headline)
-            ForEach(relations, id: \.self) { r in
-                HStack(spacing: 10) {
-                    HStack(spacing: 4) {
-                        Circle().fill(colors[r.first] ?? .accentColor).frame(width: 8, height: 8)
-                        Text(names[r.first] ?? "").lineLimit(1)
-                        Image(systemName: "arrow.left.and.right").font(.caption).foregroundStyle(.secondary)
-                        Circle().fill(colors[r.second] ?? .accentColor).frame(width: 8, height: 8)
-                        Text(names[r.second] ?? "").lineLimit(1)
+            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
+                ForEach(relations, id: \.self) { r in
+                    GridRow {
+                        HStack(spacing: 4) {
+                            Circle().fill(colors[r.first] ?? .accentColor).frame(width: 8, height: 8)
+                            Text(names[r.first] ?? "").lineLimit(1)
+                            Image(systemName: "arrow.left.and.right").font(.caption).foregroundStyle(.secondary)
+                            Circle().fill(colors[r.second] ?? .accentColor).frame(width: 8, height: 8)
+                            Text(names[r.second] ?? "").lineLimit(1)
+                        }
+                        .font(.callout.weight(.medium))
+                        CorrelationGauge(value: r.coefficient)
+                            .frame(width: 120, height: 8)
+                        Text(r.coefficient.map { "r = " + (($0 >= 0 ? "+" : "−") + NumberFormat.plain(abs($0), maxDecimals: 2)) } ?? "r = —")
+                            .font(.callout.weight(.semibold))
+                            .monospacedDigit()
+                        Text(Layering.describe(r.coefficient, commonWeeks: r.commonWeeks))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
                     }
-                    .font(.callout.weight(.medium))
-                    .frame(minWidth: 260, alignment: .leading)
-                    CorrelationGauge(value: r.coefficient)
-                        .frame(width: 120, height: 8)
-                    Text(r.coefficient.map { "r = " + (($0 >= 0 ? "+" : "−") + NumberFormat.plain(abs($0), maxDecimals: 2)) } ?? "r = —")
-                        .font(.callout.weight(.semibold))
-                        .monospacedDigit()
-                        .frame(width: 70, alignment: .leading)
-                    Text(Layering.describe(r.coefficient, commonWeeks: r.commonWeeks))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
                 }
             }
             Text(tr("La corrélation (de −1 à +1) indique si deux résultats montent et baissent en même temps sur les semaines affichées. Elle ne prouve pas que l'un cause l'autre.",

@@ -295,7 +295,7 @@ public enum LayerStyle: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .lines: return "chart.xyaxis.line"
         case .groupedBars: return "chart.bar.xaxis"
-        case .barsAndLine: return "chart.bar.doc.horizontal"
+        case .barsAndLine: return "chart.line.uptrend.xyaxis"
         case .stackedAreas: return "square.stack.3d.up"
         }
     }
