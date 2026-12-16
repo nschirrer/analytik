@@ -2,177 +2,119 @@
 
 ## Pourquoi cette app
 
-Je travaille dans l'équipe de management de l'Apple Store R394 (marché Paris 2). Les informations sur l'équipe du magasin sont aujourd'hui dispersées dans des exports CSV des outils RH. Je les analyse à la main ou avec des scripts Python ponctuels, ce qui prend du temps et ne donne jamais une vue d'ensemble.
+L'app **Store People Overview** est destinée avant tout au Store Leader d'un Apple Store. Elle sert à voir l'effectif du magasin d'un coup d'œil et à guider les décisions de recrutement et de développement des personnes de l'équipe.
 
-Je veux une app macOS native, **Store People Overview**, qui me donne en un coup d'œil l'état de l'équipe : qui en fait partie, dans quel rôle et avec quel contrat, qui est absent quand, et si la règle de prévenance des congés est respectée. Je l'utiliserai seul, sur mon Mac, pour préparer mes points d'équipe et mes décisions de planning.
+On l'ouvre dans trois situations :
+- quand un poste s'ouvre, pour savoir qui est prêt à le prendre ;
+- à la fin d'un trimestre, pour faire le point ;
+- à tout moment de l'année, pour revoir la situation globale du magasin.
+
+Aujourd'hui, ces informations sont dispersées entre un export RH (le « Current Roster ») et des notes personnelles. L'app les réunit, les complète et les rend lisibles en quelques graphiques.
 
 Tu pars d'un dépôt vide. Tu es le propriétaire et le mainteneur à long terme de ce code : sa conception t'appartient.
 
-## Ce que la v1 doit permettre
+## Ce que l'app doit permettre
 
-1. **Importer** un ou plusieurs exports « Total Request History » (glisser-déposer ou Fichier > Importer…), avec un aperçu avant validation (nombre de lignes, période couverte, anomalies). Les imports se cumulent dans un historique local, sans doublon, et un journal garde la trace de chaque import.
-2. **Voir l'équipe** : liste triable et filtrable des membres de l'équipe (groupe de métiers, poste, temps plein / partiel), recherche, et une fiche par personne avec l'historique de ses demandes d'absence.
-3. **Voir les absences** : qui est absent aujourd'hui, cette semaine, et sur les quatre prochaines semaines, filtrable par groupe de métiers.
-4. **Suivre la règle des 31 jours** par trimestre fiscal : les indicateurs décrits plus bas, avec comparaison au trimestre précédent.
-5. **Exporter** la liste affichée (après filtres) en CSV.
+1. **Une vue globale du magasin**, à l'ouverture de l'app : l'effectif en place, avec ses grandes répartitions (femmes / hommes, temps plein / temps partiel, par expérience, par poste).
+2. **Une fiche par collaborateur**, consultable et modifiable (détail plus bas), avec l'historique de ses modifications.
+3. **Une vue par expérience et une vue par poste** : qui en fait partie, avec les mêmes répartitions.
+4. **Des rapports graphiques** sur la répartition femmes / hommes (globale, par expérience, par poste) et sur la répartition temps plein / temps partiel. Chaque rapport s'exporte en image PNG.
+5. **Une vue du pipeline de talents, poste par poste** : le plan de succession du poste (personnes en place, personnes qui le visent avec leur niveau de préparation) et sa répartition femmes / hommes.
+6. **Un filtre sur le statut** (Active / Leave), disponible sur les vues et les rapports. Il permet de voir l'effectif réellement présent, sans les absences de longue durée.
 
-Limite connue : l'export ne contient que les personnes qui ont fait au moins une demande d'absence. La v1 s'en contente, mais l'architecture doit permettre d'ajouter d'autres sources plus tard (liste d'effectif, plannings, formations) sans réécrire l'existant.
+## Les données d'entrée : le fichier « Current Roster »
 
-## Les données d'entrée
+Je te fournis un vrai fichier « Current Roster » en même temps que ce prompt. Sers-t'en pour comprendre le format et pour vérifier que l'import fonctionne. C'est le seul fichier que l'app importe.
 
-Export « Total Request History » :
-- Fichier CSV encodé en UTF-16, séparé par des tabulations, une ligne par **jour** d'absence. Accepte aussi l'UTF-8 (avec ou sans BOM).
-- Colonnes utilisées : `Team Member Name`, `Request Date`, `Request Type`, `Date(s)`, `Days from Request to Target`, `Job Group`, `Job Title`, `FT / PT`, `Form ID`, `Store ID`, `Time Away Request Status`. Les autres colonnes sont ignorées. Une colonne manquante ou une valeur illisible produit un message clair, jamais un crash.
-- Dates au format `MM/DD/YY`.
-- `Request Type` : `Refresh/Renew` = congés payés, `Other` = autre. `Time Away Request Status` : `APPROVED` / `DENIED` / `CANCELED` = approuvée / refusée / annulée. Une valeur inconnue est conservée telle quelle et signalée à l'import.
-- `Form ID` identifie un jour, pas une demande. Il sert à dédoublonner : quand le même `Form ID` revient dans un import plus récent, la version la plus récente l'emporte.
+Format :
+- CSV en UTF-16 little-endian, colonnes séparées par des tabulations, une ligne par collaborateur.
+- Colonnes : `Department`, `Std Job Title`, `Preferred Full Name`, `Email Address`, `Employee Position Id`, `Adjusted Retail Status`, `Termination Date`, puis une dernière colonne **sans titre** qui contient le Full Time Equivalent (FTE).
+- Le FTE utilise la virgule comme séparateur décimal (`1,0`, `0,8`, `0,2`…). **1,0 = temps plein, toute valeur inférieure = temps partiel.**
+- `Preferred Full Name` est au format `NOM, Prénom`, avec une casse variable. Certains noms sont incomplets : l'import doit les accepter tels quels, sans planter.
+- `Adjusted Retail Status` vaut `Active` ou `Leave`. `Leave` correspond à une absence de longue durée.
+- `Department` correspond à l'**expérience** du collaborateur (Backstage, Genius Bar, Selling…).
+- `Std Job Title` correspond au **poste**.
 
-## Règles métier
+Comment l'import se comporte :
+- Un collaborateur est identifié par son `Employee Position Id`. Cet identifiant figure sur sa fiche.
+- Un nouvel import met à jour les fiches existantes **sans jamais effacer les données saisies dans l'app** (genre, plan de développement, postes visés, notes…).
+- Si une valeur du fichier diffère d'une valeur modifiée dans l'app (par exemple une personne changée d'expérience à la main), l'aperçu de l'import montre la différence et me laisse choisir laquelle garder.
+- Une personne absente du nouvel import, ou qui a une `Termination Date`, est **archivée** : sa fiche est conservée et consultable, mais elle ne compte plus dans l'effectif.
+- Avant de valider un import, j'en vois un aperçu : nouvelles personnes, fiches modifiées, personnes archivées, lignes illisibles.
 
-Ces règles ont été validées avec moi. Mon script Python actuel (en annexe) sert de référence pour les tests : le regroupement en demandes, les trimestres et les catégories de délai doivent donner exactement les mêmes résultats que lui.
+## La fiche collaborateur
 
-- **On compte en demandes, pas en jours.** Trois semaines de congés posées en une fois = une demande. L'export n'ayant pas d'identifiant de demande, une demande regroupe les jours d'une même personne qui ont la même date de demande, le même type et le même statut, et qui se suivent avec un écart de 3 jours au plus. Le délai d'une demande est celui de son premier jour ; son mois et son trimestre sont ceux de son premier jour. Le nombre de jours est donné en complément, jamais comme indicateur principal.
-- **Règle des 31 jours** : les congés payés doivent être demandés au moins 31 jours avant. Un délai négatif est une saisie après coup (régularisation) ; de 0 à 30 jours, une planification tardive ; 31 jours et plus, conforme. L'indicateur de la règle est le taux de demandes de congés payés approuvées à moins de 31 jours. Le taux global (congés payés + autre) est affiché à part, jamais à la place.
-- **Indicateurs de prévenance par trimestre** : taux global, taux congés payés, taux « autre » ; parmi les demandes à moins de 31 jours, part saisie après coup et part planifiée tardivement ; délai médian ; les 5 personnes qui concentrent le plus de demandes tardives et leur part cumulée ; taux par groupe de métiers, en signalant quand un taux ne repose que sur une personne ; liste des exceptions congés payés, demande par demande ; demandes refusées.
-- **Trimestres fiscaux Apple** : l'exercice se termine le dernier samedi de septembre et commence le lendemain (dimanche). Le premier trimestre compte 13 semaines, ou 14 si l'exercice en compte 53 ; les suivants comptent 13 semaines. Exemples à couvrir par des tests : Q1 FY27 commence le dimanche 27/09/2026 ; FY28 compte 53 semaines (du 26/09/2027 au 30/09/2028).
-- **Aucun motif médical** : le type « autre » ne précise pas le motif. L'app ne doit jamais en déduire ni en suggérer un.
+Champs venant du fichier (modifiables dans l'app) :
+- nom, adresse e-mail, Employee Position Id ;
+- expérience, poste ;
+- FTE et type de contrat qui en découle (temps plein / temps partiel) ;
+- statut (Active / Leave).
+
+Champs saisis dans l'app :
+- **genre** : Homme ou Femme. Tant qu'il n'est pas saisi, la fiche est signalée comme incomplète et la personne compte dans les rapports comme « non renseigné » ;
+- **état du plan de développement** : vide, en construction ou complet ;
+- **postes visés** : un ou plusieurs postes, chacun avec son **niveau de préparation** : « Prêt maintenant », « Prêt dans 6 à 12 mois » ou « Prêt dans 12 à 24 mois » ;
+- **notes** : un champ de texte libre.
+
+Chaque fiche garde un **journal des modifications** : date, champ modifié, ancienne et nouvelle valeur, et origine (saisie dans l'app ou import).
+
+Je dois pouvoir repérer facilement les fiches incomplètes (genre ou plan de développement non renseigné), pour les compléter après le premier import.
+
+## Les référentiels modifiables
+
+- **Expériences** : je peux renommer une expérience et changer un collaborateur d'expérience. Une expérience renommée doit rester reliée au nom qu'elle porte dans le fichier, pour que les imports suivants la retrouvent.
+- **Postes** : la liste vient du fichier. Je peux renommer un poste et en ajouter (par exemple un poste visé que personne n'occupe encore). La même règle de correspondance avec le fichier s'applique.
+
+## Sauvegarde et confidentialité
+
+- Les données restent **uniquement en local** sur le Mac : aucun accès réseau, aucune télémétrie, aucune synchronisation.
+- L'app exporte toute sa base dans **un seul fichier de sauvegarde, chiffré par un mot de passe**, et sait la réimporter. Utilise un chiffrement standard et robuste (dérivation de clé à partir du mot de passe, puis chiffrement authentifié). Un mauvais mot de passe ou un fichier abîmé produit un message clair, sans rien écraser.
+- Le statut `Leave` correspond à une absence pour raison de santé. L'app l'affiche uniquement sous un libellé neutre (« Absence de longue durée » / « Extended leave ») et ne mentionne jamais de motif.
+- Le dépôt ne doit contenir **aucune donnée réelle**. Le fichier que je te fournis reste hors du dépôt, ou dans un dossier exclu par le `.gitignore`. Les tests, les fixtures et les aperçus SwiftUI utilisent uniquement des données fictives que tu génères au même format exact (UTF-16, tabulations, colonne FTE sans titre). Vérifie le contenu de chaque commit.
+
+## Interface
+
+- Suis les dernières Human Interface Guidelines d'Apple pour macOS, avec le langage visuel actuel du système. L'app doit avoir l'air d'une app Apple récente, pas d'une page web.
+- Référence de style que j'apprécie : **Things 3** (Cultured Code). Ce qui compte, c'est son esprit : une interface sobre et aérée, beaucoup d'espace blanc, une typographie soignée, des animations discrètes, un usage parcimonieux de la couleur, une navigation au clavier rapide. Inspire-t'en sans copier son apparence.
+- Une vraie app Mac : barre latérale, barre d'outils, menus et raccourcis standard, recherche, mode sombre, accessibilité VoiceOver (graphiques compris).
+- Langues : **français et anglais**, avec un String Catalog. L'app suit la langue du système.
+- Rédaction en français : vouvoiement, ton sobre ; majuscule au premier mot seulement dans les titres ; majuscules accentuées (« État », « Équipe ») ; espace insécable avant `:` `;` `?` `!` et guillemets « » ; virgule décimale et « 12,5 % ». Utilise les formatters Foundation selon la langue plutôt que des chaînes construites à la main.
+- Écriture inclusive : formulations épicènes quand c'est possible (« membre de l'équipe », « personne »), jamais de point médian. Les classements se font par ordre alphabétique ou par volume.
+- Pas de logo Apple dans l'app.
 
 ## Contraintes techniques
 
-- Swift 6 avec la concurrence stricte, SwiftUI, Swift Charts, persistance locale (SwiftData sauf raison contraire que tu m'expliques). macOS 26 minimum, Apple Silicon.
-- La logique métier (lecture des exports, regroupement en demandes, trimestres, indicateurs) vit dans un package Swift local sans dépendance à SwiftUI, testé avec Swift Testing. L'app ne fait qu'afficher et orchestrer.
-- Aucune dépendance tierce dans l'app. Aucun accès réseau : pas d'entitlement réseau, pas de télémétrie. App sandboxée.
+- Mon Mac : macOS 27.3, Xcode installé et à jour. Je peux lancer des apps non signées. Cible macOS 27 au minimum.
+- Swift 6 avec la concurrence stricte, SwiftUI, Swift Charts, persistance locale (SwiftData sauf raison contraire que tu m'expliques).
+- La logique (lecture du fichier, rapprochement à l'import, calculs des répartitions, sauvegarde chiffrée) vit dans un package Swift local, sans dépendance à SwiftUI, testé avec Swift Testing. L'app affiche et orchestre.
+- Aucune dépendance tierce. App sandboxée, sans entitlement réseau.
 - Le projet se construit et se teste en ligne de commande (`xcodebuild`, `swift test`). Les commandes exactes figurent dans le README.
-- Signature « Sign to Run Locally » : pas de notarisation ni de distribution en v1.
-
-## Données personnelles — non négociable
-
-Les exports contiennent des données nominatives de salariés, soumises au RGPD.
-- Aucun export réel n'entre dans le dépôt. Le `.gitignore` exclut les CSV et TSV hors du dossier de fixtures, et tu vérifies le contenu de chaque commit.
-- Tests, fixtures et aperçus SwiftUI utilisent uniquement des données synthétiques (noms fictifs) que tu génères au format exact de l'export réel (UTF-16, tabulations, `MM/DD/YY`).
-- Aucun nom de personne dans les logs.
-- Un réglage « Effacer toutes les données » supprime l'historique local.
-
-## Interface et rédaction
-
-- Une vraie app Mac : barre latérale, barre d'outils, tableaux natifs, inspecteur, menus et raccourcis standard (⌘O pour importer, ⌘F pour chercher), mode sombre, libellés VoiceOver, y compris sur les graphiques. Suis les Human Interface Guidelines de macOS.
-- Interface en français, gérée par un String Catalog pour pouvoir ajouter l'anglais plus tard.
-- Règles rédactionnelles de l'interface : vouvoiement, ton sobre, sans superlatif ni point d'exclamation ; majuscule au premier mot seulement dans les titres ; majuscules accentuées (« État », « Équipe ») ; espace insécable avant `:` `;` `?` `!` et dans les guillemets « » ; dates au format JJ/MM/AAAA, heures sur 24 h, virgule décimale, « 12,5 % ». Utilise les formatters Foundation avec la locale `fr_FR` plutôt que des chaînes construites à la main.
-- Écriture inclusive : formulations épicènes (« membre de l'équipe », « personne »), jamais de point médian. Les classements de personnes ou de groupes se font par ordre alphabétique ou par volume.
-- Pas de logo Apple dans l'app.
+- Le code vit dans un nouveau dépôt Git dédié à l'app.
 
 ## Façon de travailler
 
-- Commence par lire ce brief en entier, puis pose-moi en une fois les questions dont la réponse change vraiment la conception (cinq au maximum). Propose ensuite un plan en quelques étapes, chacune se terminant par quelque chose que je peux lancer et voir. Attends mon accord sur ce plan avant d'écrire le code. Ensuite, avance d'étape en étape sans me redemander la permission pour ce qui découle du plan validé.
-- Commence par le cœur métier et ses tests : c'est là que se jouent la justesse des chiffres. Vérifie l'équivalence avec le script Python de référence sur des fixtures synthétiques, cas limites compris (UTF-16 et UTF-8, colonne manquante, date invalide, doublons de `Form ID`, délais négatifs, exercice de 53 semaines, demandes à cheval sur deux trimestres).
-- Mets en place tôt une façon de vérifier ton travail (build, tests, captures d'écran de l'app lancée) et utilise-la à chaque étape. À la fin de chaque étape : build et tests au vert, commit avec un message clair.
-- Si une règle métier te semble ambiguë, ne devine pas : pose la question, ou isole le choix derrière une constante nommée et documentée, et signale-le.
-- Pas de fonctionnalité, d'abstraction ou d'option au-delà de ce que demande le brief. L'extensibilité demandée (autres sources plus tard) se limite à une frontière claire entre lecture des sources et modèle de données.
+- Tu avances seul, de bout en bout, sans attendre de validation entre les étapes. Commence par lire ce brief et le fichier fourni, puis découpe le travail en étapes qui se terminent chacune par quelque chose que je peux lancer et voir.
+- Si une décision que je suis seul à pouvoir prendre te bloque, pose la question. Pour le reste, choisis, avance, et signale ton choix dans le compte rendu.
+- Commence par le cœur : l'import du fichier et ses tests (encodage UTF-16, FTE à virgule, colonne sans titre, noms incomplets, réimport qui préserve les saisies, conflits entre le fichier et l'app, archivage). Puis la sauvegarde chiffrée et ses tests (aller-retour complet, mauvais mot de passe, fichier abîmé).
+- Mets en place tôt une façon de vérifier ton travail (build, tests, captures d'écran de l'app lancée avec des données fictives) et utilise-la à chaque étape. À la fin de chaque étape : build et tests au vert, puis un commit avec un message clair.
+- Pas de fonctionnalité, d'abstraction ou d'option au-delà de ce que demande ce brief.
 - Crée un `CLAUDE.md` qui consigne les règles métier, les règles de confidentialité et les commandes de build et de test, pour les sessions suivantes. Tiens-le à jour quand une décision change.
 
 ## Finir le travail
 
-Ne t'arrête pas tant qu'il reste du travail que je t'ai demandé. Les obstacles ordinaires (erreur de compilation, test qui échoue, outil qui ne répond pas) se diagnostiquent et se contournent avec les moyens dont tu disposes. Arrête-toi seulement si tu as besoin d'une décision que je suis seul à pouvoir prendre, ou si Xcode ou un outil indispensable manque sur la machine : dans ce cas, dis-le clairement. Avant d'annoncer qu'une chose est faite, vérifie-la avec un résultat d'outil de cette session ; si quelque chose n'est pas vérifié, dis-le.
+Ne t'arrête pas tant qu'il reste du travail que je t'ai demandé. Les obstacles ordinaires (erreur de compilation, test qui échoue, outil qui ne répond pas) se diagnostiquent et se contournent avec les moyens dont tu disposes. Arrête-toi seulement si tu as besoin d'une décision que je suis seul à pouvoir prendre. Avant d'annoncer qu'une chose est faite, vérifie-la avec un résultat d'outil de cette session ; si quelque chose n'est pas vérifié, dis-le.
 
 ## Comptes rendus
 
-Je ne vois pas tes appels d'outils. À chaque fin d'étape, écris un compte rendu court qui se suffit à lui-même : d'abord ce qui marche et comment le voir, puis les décisions prises, puis ce qui reste ou ce dont tu as besoin de moi. Phrases complètes, mots simples, pas d'abréviations inventées en cours de route.
+À la fin de chaque étape, écris un compte rendu court. Je ne vois pas tes appels d'outils : il doit se suffire à lui-même. Commence par ce qui marche et comment le voir, puis les choix que tu as faits, puis ce qui reste. Phrases complètes, mots simples, pas d'abréviations inventées en cours de route.
 
-## La v1 est terminée quand
+## L'app est terminée quand
 
-- J'importe un export réel et je vois l'effectif, les absences des quatre prochaines semaines et les indicateurs de prévenance du trimestre. Sur les mêmes données, le regroupement en demandes et les trimestres sont identiques à ceux du script Python.
-- Le build et tous les tests passent en ligne de commande.
-- Aucune donnée réelle n'est présente dans le dépôt ni dans son historique.
-
----
-
-## Annexe — script Python de référence (`prep_absences.py`)
-
-Ce script produit l'historique enrichi et les taux par trimestre. Il fait foi pour le regroupement en demandes et le calcul des trimestres.
-
-```python
-#!/usr/bin/env python3
-import sys, datetime as dt
-import pandas as pd
-
-SEUIL = 31
-
-def fy_end(year):
-    d = dt.date(year, 9, 30)
-    while d.weekday() != 5:
-        d -= dt.timedelta(days=1)
-    return d
-
-def trimestre_fiscal(d):
-    d = d.date() if hasattr(d, "date") else d
-    fy = d.year + 1 if d > fy_end(d.year) else d.year
-    start = fy_end(fy - 1) + dt.timedelta(days=1)
-    weeks = (fy_end(fy) - start).days // 7 + 1
-    w = (d - start).days // 7
-    q1 = 14 if weeks == 53 else 13
-    q = 1 if w < q1 else min(4, 2 + (w - q1) // 13)
-    return f"Q{q} FY{str(fy)[-2:]}"
-
-def lire_brut(path):
-    for enc in ("utf-16", "utf-8-sig", "utf-8"):
-        try:
-            df = pd.read_csv(path, sep="\t", encoding=enc)
-            if df.shape[1] > 5:
-                break
-        except Exception:
-            continue
-    df.columns = [c.strip() for c in df.columns]
-    return pd.DataFrame({
-        "form_id": df["Form ID"].astype(str),
-        "nom": df["Team Member Name"].astype(str).str.strip(),
-        "groupe": df["Job Group"].astype(str).str.strip(),
-        "poste": df["Job Title"].astype(str).str.strip(),
-        "contrat": df["FT / PT"].astype(str).str.strip(),
-        "type": df["Request Type"].map({"Refresh/Renew": "Congés payés", "Other": "Autre"}).fillna(df["Request Type"]),
-        "statut": df["Time Away Request Status"].map({"APPROVED": "Approuvée", "DENIED": "Refusée", "CANCELED": "Annulée"}).fillna(df["Time Away Request Status"]),
-        "date_demande": pd.to_datetime(df["Request Date"], format="%m/%d/%y"),
-        "date_absence": pd.to_datetime(df["Date(s)"], format="%m/%d/%y"),
-        "delai": df["Days from Request to Target"].astype(int),
-        "magasin": df["Store ID"].astype(str),
-    })
-
-def enrichir(df):
-    df = df.sort_values(["nom", "date_demande", "type", "statut", "date_absence"]).reset_index(drop=True)
-    blocs, b, prev = [], 0, None
-    for r in df.itertuples():
-        key = (r.nom, r.date_demande, r.type, r.statut)
-        if prev is None or key != prev[0] or (r.date_absence - prev[1]).days > 3:
-            b += 1
-        blocs.append(b)
-        prev = (key, r.date_absence)
-    df["bloc"] = blocs
-    df["trimestre"] = df["date_absence"].apply(trimestre_fiscal)
-    df["mois"] = df["date_absence"].dt.strftime("%Y-%m")
-    df["categorie"] = df["delai"].apply(lambda v: "Saisie après coup" if v < 0 else ("Moins de 31 j" if v < SEUIL else "31 j et plus"))
-    df["moins31"] = (df["delai"] < SEUIL).astype(int)
-    df["date_demande"] = df["date_demande"].dt.strftime("%Y-%m-%d")
-    df["date_absence"] = df["date_absence"].dt.strftime("%Y-%m-%d")
-    cols = ["trimestre", "mois", "nom", "groupe", "poste", "contrat", "type", "statut",
-            "date_demande", "date_absence", "delai", "categorie", "moins31", "bloc", "magasin", "form_id"]
-    return df[cols]
-
-def main():
-    df = lire_brut(sys.argv[1])
-    if len(sys.argv) > 3:
-        hist = pd.read_csv(sys.argv[3], dtype={"form_id": str})
-        hist = hist[["form_id", "nom", "groupe", "poste", "contrat", "type", "statut", "date_demande", "date_absence", "delai", "magasin"]]
-        hist["date_demande"] = pd.to_datetime(hist["date_demande"])
-        hist["date_absence"] = pd.to_datetime(hist["date_absence"])
-        df = pd.concat([hist, df]).drop_duplicates("form_id", keep="last")
-    out = enrichir(df)
-    out.to_csv(sys.argv[2], index=False, encoding="utf-8")
-    a = out[out.statut == "Approuvée"]
-    for t, g in a.groupby("trimestre"):
-        cp = g[g.type == "Congés payés"]
-        print(f"{t}: {len(g)} jours approuvés, {g.moins31.mean():.1%} < 31 j ; congés payés < 31 j : {cp.moins31.mean():.1%}")
-
-if __name__ == "__main__":
-    main()
-```
-
-Note sur le script : il calcule le trimestre et le mois jour par jour, et ses taux imprimés sont en jours. Les règles ci-dessus (trimestre et délai de la demande = ceux de son premier jour, indicateurs en demandes) l'emportent : l'équivalence porte sur le regroupement en demandes (`bloc`), sur les trimestres et sur les catégories de délai.
+- J'importe le fichier « Current Roster » fourni et je retrouve les 96 personnes avec leur expérience, leur poste, leur FTE et leur statut.
+- Je complète une fiche (genre, plan de développement, postes visés avec niveau de préparation, notes) et son journal enregistre chaque modification.
+- Je réimporte le fichier sans perdre aucune saisie.
+- Je vois la vue globale, les vues par expérience et par poste, les rapports femmes / hommes et temps plein / temps partiel, et le pipeline de talents par poste, avec le filtre Active / Leave, et j'exporte chaque rapport en PNG.
+- Je renomme une expérience, j'ajoute un poste et je change une personne d'expérience.
+- J'exporte la base dans un fichier protégé par mot de passe et je la restaure.
+- L'interface fonctionne en français et en anglais.
+- Le build et tous les tests passent en ligne de commande, et le dépôt ne contient aucune donnée réelle.
