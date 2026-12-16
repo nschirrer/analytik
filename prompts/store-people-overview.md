@@ -69,7 +69,7 @@ Je dois pouvoir repérer facilement les fiches incomplètes (genre ou plan de d�
 
 - Les données restent **uniquement en local** sur le Mac : aucun accès réseau, aucune télémétrie, aucune synchronisation.
 - L'app exporte toute sa base dans **un seul fichier de sauvegarde, chiffré par un mot de passe**, et sait la réimporter. Utilise un chiffrement standard et robuste (dérivation de clé à partir du mot de passe, puis chiffrement authentifié). Un mauvais mot de passe ou un fichier abîmé produit un message clair, sans rien écraser.
-- Le statut `Leave` correspond à une absence pour raison de santé. L'app l'affiche uniquement sous un libellé neutre (« Absence de longue durée » / « Extended leave ») et ne mentionne jamais de motif.
+- Le statut `Leave` correspond à une absence pour raison de santé. L'app affiche les statuts sous leurs libellés d'origine, « Active » et « Leave », en français comme en anglais, et ne mentionne jamais de motif.
 - Le dépôt ne doit contenir **aucune donnée réelle**. Le fichier que je te fournis reste hors du dépôt, ou dans un dossier exclu par le `.gitignore`. Les tests, les fixtures et les aperçus SwiftUI utilisent uniquement des données fictives que tu génères au même format exact (UTF-16, tabulations, colonne FTE sans titre). Vérifie le contenu de chaque commit.
 
 ## Interface
